@@ -18,6 +18,10 @@ class MetricType(str, Enum):
     # Off-policy specific
     IMPORTANCE_RATIO = "importance_ratio"
 
+    # Step-level metrics (recorded with MetricsCollector.on_step, kept in memory)
+    STEP_REWARD = "step_reward"  # reward R_t received at each step
+    OPTIMAL_ACTION = "optimal_action"  # 1.0 if A_t was optimal when taken, else 0.0
+
     # End-of-training scalars (computed by the collector at close)
     TRAINING_TIME = "training_time"
     EPISODES_PER_SECOND = "episodes_per_second"

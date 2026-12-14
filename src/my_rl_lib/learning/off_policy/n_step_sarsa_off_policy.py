@@ -24,6 +24,7 @@ def n_step_sarsa_off_policy(
     gamma: float,
     initializer: Initializer,
     metrics_collector: MetricsCollector | None = None,  # Mutable: will be populated during training
+    show_progress: bool = True,
 ) -> LearningResult[StateT, ActionT]:
     """
     N-step SARSA off-policy learning algorithm with importance sampling.
@@ -40,6 +41,7 @@ def n_step_sarsa_off_policy(
         metrics_collector: Optional metrics collector. If provided, it will be
                           populated with training metrics during execution.
                           The collector is mutable and modified in-place.
+        show_progress: Whether to display a progress bar over episodes.
 
     Returns:
         Tuple of (learned values, learned target policy)
@@ -50,7 +52,12 @@ def n_step_sarsa_off_policy(
     policy: Greedy[StateT, ActionT] = Greedy()
     policy.init_from_environment_and_values(environment=environment, values=values)
 
-    for episode in trange(num_episodes, desc="N-Step SARSA Off-Policy Episodes", unit="episode"):
+    for episode in trange(
+        num_episodes,
+        desc="N-Step SARSA Off-Policy Episodes",
+        unit="episode",
+        disable=not show_progress,
+    ):
         environment.reset()
 
         store: EpisodeStepsCircularStore[StateT, ActionT] = EpisodeStepsCircularStore(n=n)

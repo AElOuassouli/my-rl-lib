@@ -2,6 +2,8 @@
 
 import pytest
 
+from tests.helpers import get_single_updated_action_value
+
 from my_rl_lib.learning.on_policy.expected_sarsa import expected_sarsa
 from my_rl_lib.learning.result import LearningResult
 from my_rl_lib.policies.epsilon_greedy import EpsilonGreedy
@@ -62,7 +64,8 @@ class TestExpectedSarsaTDUpdate:
             epsilon=0.0,
             initializer=basic_initializer,
         )
-        assert result.values.get_value((0, 0)) == pytest.approx(1.0)
+        _, updated_value = get_single_updated_action_value(result.values)
+        assert updated_value == pytest.approx(1.0)
 
     def test_alpha_scales_the_update(self, make_simple_env, basic_initializer):
         env = make_simple_env()
@@ -74,7 +77,8 @@ class TestExpectedSarsaTDUpdate:
             epsilon=0.0,
             initializer=basic_initializer,
         )
-        assert result.values.get_value((0, 0)) == pytest.approx(0.5)
+        _, updated_value = get_single_updated_action_value(result.values)
+        assert updated_value == pytest.approx(0.5)
 
     def test_untouched_q_values_remain_zero(self, make_simple_env, basic_initializer):
         env = make_simple_env()
@@ -86,7 +90,8 @@ class TestExpectedSarsaTDUpdate:
             epsilon=0.0,
             initializer=basic_initializer,
         )
-        assert result.values.get_value((0, 1)) == pytest.approx(0.0)
+        # exactly one action of state 0 was updated; the other kept its initial value
+        get_single_updated_action_value(result.values)
         assert result.values.get_value((1, 0)) == pytest.approx(0.0)
 
 

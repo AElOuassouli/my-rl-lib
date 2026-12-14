@@ -22,6 +22,7 @@ def n_step_sarsa(
     initializer: Initializer,
     epsilon: float = 0.1,
     metrics_collector: MetricsCollector | None = None,  # Mutable: will be populated during training
+    show_progress: bool = True,
 ) -> LearningResult[StateT, ActionT]:
     """
     N-step SARSA on-policy learning algorithm.
@@ -37,6 +38,7 @@ def n_step_sarsa(
         metrics_collector: Optional metrics collector. If provided, it will be
                           populated with training metrics during execution.
                           The collector is mutable and modified in-place.
+        show_progress: Whether to display a progress bar over episodes.
 
     Returns:
         Tuple of (learned values, learned policy)
@@ -47,7 +49,9 @@ def n_step_sarsa(
     epsilon_greedy_policy: EpsilonGreedy[StateT, ActionT] = EpsilonGreedy(epsilon=epsilon)
     epsilon_greedy_policy.init_from_environment_and_values(environment, values)
 
-    for episode in trange(num_episodes, desc="N-Step SARSA Episodes", unit="episode"):
+    for episode in trange(
+        num_episodes, desc="N-Step SARSA Episodes", unit="episode", disable=not show_progress
+    ):
         store: EpisodeStepsCircularStore[StateT, ActionT] = EpisodeStepsCircularStore(n=n)
 
         environment.reset()

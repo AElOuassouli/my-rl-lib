@@ -4,12 +4,13 @@ A minimal reinforcement learning toolkit built for learning purposes. This libra
 
 ## Features
 
+- **Bandit algorithms** — simple bandit algorithm with sample-average or constant step sizes
 - **On-policy algorithms** — SARSA, Expected SARSA, n-step SARSA
 - **Off-policy algorithms** — Q-Learning, Double Q-Learning, n-step off-policy SARSA (with importance sampling)
-- **Environments** — Abstract base class + Windy Grid World
-- **Policies** — Epsilon-greedy, Greedy
+- **Environments** — Abstract base class + k-armed bandit testbed + Windy Grid World
+- **Policies** — Epsilon-greedy, Greedy (ties broken randomly, as in the book)
 - **Value functions** — Action-state values Q(s, a) with configurable initialisation strategies
-- **Metrics system** — Modular collection with optional MLflow backend and in-memory storage
+- **Metrics system** — Modular collection with optional MLflow backend and in-memory storage, averaging of learning curves over runs, and plotting by metric key
 
 ## Installation
 
@@ -55,6 +56,7 @@ result = sarsa(
 
 | Algorithm | Type | Module |
 |---|---|---|
+| Simple bandit | Bandit | `learning.bandit.simple_bandit` |
 | SARSA | On-policy | `learning.on_policy.sarsa` |
 | Expected SARSA | On-policy | `learning.on_policy.expected_sarsa` |
 | n-step SARSA | On-policy | `learning.on_policy.n_step_sarsa` |
@@ -100,6 +102,27 @@ Open `http://localhost:5000` to view runs, metrics, and image/GIF artifacts.
 
 See [examples/](examples/) for complete runnable scripts.
 
+### Learning curves and averaging over runs
+
+The collector also keeps metrics in memory, can average them over independent runs, and
+`plot_metrics` draws any tracked metric by key, for every algorithm:
+
+```python
+import random
+from my_rl_lib import (KArmedBandit, simple_bandit, SampleAverageStepSize,
+                       MetricsCollector, MetricType, plot_metrics)
+
+keys = [MetricType.STEP_REWARD, MetricType.OPTIMAL_ACTION]
+collector = MetricsCollector(track=keys)
+for seed in range(2000):
+    random.seed(seed)
+    collector.start_run()
+    simple_bandit(KArmedBandit(seed=seed), num_steps=1000, epsilon=0.1,
+                  step_size=SampleAverageStepSize(), metrics_collector=collector,
+                  show_progress=False)
+plot_metrics({"ε = 0.1": collector}, keys=keys)  # Figure 2.2 of Sutton & Barto
+```
+
 ## Documentation
 
 Full API reference and narrative docs (built with [MkDocs](https://www.mkdocs.org/) +
@@ -121,11 +144,13 @@ Then open `http://127.0.0.1:8000`.
 
 ```
 src/my_rl_lib/
-├── environments/   # Abstract environment + Windy Grid World
+├── environments/   # Abstract environment, step information, k-armed bandit, Windy Grid World
 ├── learning/
+│   ├── bandit/     # Simple bandit algorithm
+│   ├── step_size.py # Step-size schedules (sample average, constant)
 │   ├── on_policy/  # SARSA, Expected SARSA, n-step SARSA
 │   └── off_policy/ # Q-Learning, Double Q-Learning, n-step off-policy SARSA
-├── metrics/        # Collectors, handlers, MLflow backend
+├── metrics/        # Collectors, learning curves, plots, handlers, MLflow backend
 ├── policies/       # Epsilon-greedy, Greedy
 └── values/         # Q(s,a) storage and initialisation
 ```

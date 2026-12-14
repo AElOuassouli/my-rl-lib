@@ -20,6 +20,7 @@ def expected_sarsa(
     epsilon: float,  # epsilon-greedy parameter for action selection
     initializer: Initializer,
     metrics_collector: MetricsCollector | None = None,
+    show_progress: bool = True,
 ) -> LearningResult[StateT, ActionT]:
     if num_episodes <= 0:
         raise ValueError("num_episodes must be a positive integer.")
@@ -44,7 +45,9 @@ def expected_sarsa(
 
     all_state_visits: dict[StateT, int] = {}
 
-    for episode in trange(num_episodes, desc="Expected SARSA Episodes", unit="episode"):
+    for episode in trange(
+        num_episodes, desc="Expected SARSA Episodes", unit="episode", disable=not show_progress
+    ):
         environment.reset()
         episode_reward = 0.0
         episode_steps = 0

@@ -20,6 +20,7 @@ def q_learning(
     epsilon: float,
     initializer: Initializer,
     metrics_collector: MetricsCollector | None = None,
+    show_progress: bool = True,
 ) -> LearningResult[StateT, ActionT]:
     # Initialize action-state values
     values: ActionStateValues[StateT, ActionT] = ActionStateValues()
@@ -30,7 +31,9 @@ def q_learning(
 
     all_state_visits: dict[StateT, int] = {}
 
-    for episode in trange(num_episodes, desc="Q-Learning Episodes", unit="episode"):
+    for episode in trange(
+        num_episodes, desc="Q-Learning Episodes", unit="episode", disable=not show_progress
+    ):
         environment.reset()
         episode_reward = 0.0
         episode_steps = 0

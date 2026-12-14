@@ -4,12 +4,13 @@ A minimal reinforcement learning toolkit built for learning purposes. This libra
 
 ## Features
 
+- **Bandit algorithms** — simple bandit algorithm with sample-average or constant step sizes
 - **On-policy algorithms** — SARSA, Expected SARSA, n-step SARSA
 - **Off-policy algorithms** — Q-Learning, Double Q-Learning, n-step off-policy SARSA (with importance sampling)
-- **Environments** — Abstract base class + Windy Grid World
-- **Policies** — Epsilon-greedy, Greedy
+- **Environments** — Abstract base class + k-armed bandit testbed + Windy Grid World
+- **Policies** — Epsilon-greedy, Greedy (ties broken randomly, as in the book)
 - **Value functions** — Action-state values Q(s, a) with configurable initialisation strategies
-- **Metrics system** — Modular collection with optional MLflow backend and in-memory storage
+- **Metrics system** — Modular collection with optional MLflow backend and in-memory storage, averaging of learning curves over runs, and plotting by metric key
 
 ## Installation
 

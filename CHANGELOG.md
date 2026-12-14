@@ -9,11 +9,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- k-armed bandits (Sutton & Barto, chapter 2):
+  - `KArmedBandit` environment: the 10-armed testbed (§2.3), with an optional random walk on q* for nonstationary problems (§2.5, Exercise 2.5), seeded reproducibly, with a Figure 2.1-style `render`.
+  - `simple_bandit` algorithm (p. 32), generalised to any step size and initializer, returning the usual `LearningResult`.
+  - Step-size schedules `StepSize`, `SampleAverageStepSize` (α = 1/n) and `ConstantStepSize` (`learning/step_size.py`), keyed by `(state, action)`.
+- Typed step information: `StepResult[StateT, InfoT]` carries an `info` model (`StepInfo`, or `OptimalActionInfo` for environments that know the optimal action). `Environment` gains a third, covariant type parameter `InfoT` that defaults to `StepInfo`, so `Environment[StateT, ActionT]` and existing environments are unchanged.
+- `TieBreaking` option on `Greedy` and `EpsilonGreedy`, and `Values.get_max_actions_and_value` (all maximal actions of a state).
+- Learning curves for every algorithm:
+  - step-level metrics `MetricType.STEP_REWARD` and `MetricType.OPTIMAL_ACTION` (and the matching `ContextKey`s);
+  - `MetricsCollector.start_run()` averages curves over independent runs with running sums; `MetricsCollector.get_series(key)` returns a `MetricSeries` (x, mean, standard deviation, number of runs); `MetricsCollector.number_of_runs`;
+  - `plot_metrics(sources, keys)` plots any tracked metric by key, one subplot per metric and one line per collector (`metrics/plots.py`, with `PlotStyle` / `PLOT_STYLES` defaults).
+- `show_progress` argument on every learning algorithm, to silence progress bars when running many seeds.
+- Top-level exports for the new API, plus `EpsilonGreedy`, `Greedy`, `MetricsCollector` and `MetricType`.
+- Documentation: bandit API page, learning curves in the metrics API page, a "k-Armed Bandits" example page, and an "Averaging runs and plotting" section in the metrics example.
+
 - Off-policy algorithm: n-step tree backup, with metrics collector support (episode reward/steps, TD error, value change).
 - Auto-generated API documentation (MkDocs + Material + mkdocstrings).
 - Example script demonstrating n-step tree backup + MLflow on Windy Grid World.
 
 ### Fixed
+
+- `n_step_q_alpha`: the function in `learning/off_policy/n_step_q_alpha.py` was named `n_step_tree_backup`, clashing with the real tree-backup algorithm; it is now `n_step_q_alpha`, and its progress bar reads "N-Step Q(σ) Episodes".
 
 - `n_step_tree_backup`: the training loop never advanced its time step, causing an infinite loop for episodes longer than one step.
 - `Policy.get_actions_probabilities_given_state`: fixed a state/action key mix-up that raised a spurious mypy type error and could mask a missing-state lookup.
@@ -21,6 +37,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `compute_n_step_tree_backup_return`: the backward recursion's loop index `k` was never decremented, so every iteration reused the same step instead of walking backward from `min(t, T-1)` to `tau+1`. This produced incorrect returns for any `n > 1`. Also removed a leftover debug `print` that flooded stdout on multi-step returns.
 
 ### Changed
+
+- Greedy policies break ties randomly by default (`TieBreaking.RANDOM`, as in the book, p. 27 and p. 32): when several actions share the maximal value, the greedy probability is split equally among them instead of going entirely to the first one. This affects action selection from equal initial values, and the targets of Expected SARSA and n-step tree backup. Pass `tie_breaking=TieBreaking.FIRST` to reproduce earlier results.
+- Double Q-learning picks the argmax of the updated estimate uniformly among tied actions.
+- `MetricsCollector` stores every tracked scalar `MetricType` in memory from `on_episode_end`, instead of a fixed list of six keys.
+- Tests that checked one update from zero-initialised values no longer assume action 0 is taken first (`tests/helpers.py`).
+- Dependencies: `typing-extensions` is now a direct dependency (for `TypeVar` defaults on Python 3.12).
 
 - `n_step_tree_backup`: `behavior_policy` is now updated in-place from the same learned action-values as the target policy at every `tau` step. Previously it stayed frozen at its initial values for the whole run, so a fixed, uninformed policy kept exploring the environment even late in training — on Windy Grid World this could make every episode take tens of thousands of steps. Correctness is unaffected: the tree-backup return only ever reads from the target policy.
 - `n_step_tree_backup`: now tracks per-episode state visits and forwards `ContextKey.STATE_VISITS`/`VALUE_FUNCTION`/`ENVIRONMENT` to the metrics collector (matching `q_learning`), so state/value heatmaps, the greedy-agent animation, and the registered-model artifact are actually produced instead of being silently skipped.

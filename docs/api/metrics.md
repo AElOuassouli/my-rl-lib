@@ -8,6 +8,12 @@
 
 ::: my_rl_lib.metrics.metric_type
 
+## Learning curves
+
+::: my_rl_lib.metrics.series
+
+::: my_rl_lib.metrics.plots
+
 ## Handlers
 
 ::: my_rl_lib.metrics.handlers.base

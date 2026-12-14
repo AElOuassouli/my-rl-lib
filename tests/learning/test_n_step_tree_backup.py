@@ -8,6 +8,7 @@ from my_rl_lib.environments.abstract import StepResult
 from my_rl_lib.learning.off_policy.n_step_tree_backup import n_step_tree_backup
 from my_rl_lib.learning.result import LearningResult
 from my_rl_lib.metrics import MetricsCollector
+from my_rl_lib.policies.abstract import TieBreaking
 from my_rl_lib.policies.epsilon_greedy import EpsilonGreedy
 from my_rl_lib.policies.greedy import Greedy
 from my_rl_lib.values.action_state import ActionStateValues
@@ -15,10 +16,10 @@ from my_rl_lib.values.initializer import Initializer, InitializerType
 
 
 def _make_behavior_policy(env, initializer):
-    """Build a deterministic (epsilon=0) EpsilonGreedy behavior policy."""
+    """Build a deterministic (epsilon=0, first maximal action) EpsilonGreedy behavior policy."""
     values = ActionStateValues()
     values.init_from_environment(env, initializer)
-    policy = EpsilonGreedy(epsilon=0.0)
+    policy = EpsilonGreedy(epsilon=0.0, tie_breaking=TieBreaking.FIRST)
     policy.init_from_environment_and_values(env, values)
     return policy
 

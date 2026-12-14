@@ -1,12 +1,27 @@
 from typing import Generic
 
-from my_rl_lib.policies.abstract import Policy
+from my_rl_lib.policies.abstract import Policy, TieBreaking, get_greedy_actions
 from my_rl_lib.types import ActionT, StateT
 from my_rl_lib.values.abstract import Values
 
 
 class Greedy(Policy[StateT, ActionT], Generic[StateT, ActionT]):
-    """Greedy policy for reinforcement learning."""
+    """Greedy policy for reinforcement learning.
+
+    Every greedy action of a state gets probability ``1 / |greedy actions|``, every other
+    action gets 0.
+
+    Attributes:
+        tie_breaking: How actions sharing the maximal value are treated. With
+            `TieBreaking.RANDOM` (default) the probability is split equally among them;
+            with `TieBreaking.FIRST` the first maximal action gets probability 1.
+
+    Examples:
+        >>> policy = Greedy()  # ties broken randomly
+        >>> legacy_policy = Greedy(tie_breaking=TieBreaking.FIRST)
+    """
+
+    tie_breaking: TieBreaking = TieBreaking.RANDOM
 
     def update_probabilities(self, values: Values[StateT, ActionT]) -> None:
         """Update action probabilities for all states using greedy strategy."""
@@ -26,11 +41,9 @@ class Greedy(Policy[StateT, ActionT], Generic[StateT, ActionT]):
         if state not in self.action_probabilities_per_state:
             raise ValueError(f"State {state} not found in action probabilities.")
 
-        max_action, _ = values.get_max_action_and_value(state)
+        greedy_actions = get_greedy_actions(values, state, self.tie_breaking)
+        greedy_probability = 1.0 / len(greedy_actions)
         state_actions = self.action_probabilities_per_state[state]
 
         for action in state_actions:
-            if action == max_action:
-                state_actions[action] = 1.0
-            else:
-                state_actions[action] = 0.0
+            state_actions[action] = greedy_probability if action in greedy_actions else 0.0

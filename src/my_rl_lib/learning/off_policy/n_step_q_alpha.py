@@ -15,7 +15,7 @@ from my_rl_lib.values.action_state import ActionStateValues
 from my_rl_lib.values.initializer import Initializer
 
 
-def n_step_tree_backup(
+def n_step_q_alpha(
     environment: Environment[StateT, ActionT],
     behavior_policy: Policy[StateT, ActionT],
     num_episodes: int,
@@ -24,6 +24,7 @@ def n_step_tree_backup(
     gamma: float,
     initializer: Initializer,
     metrics_collector: MetricsCollector | None = None,  # Mutable: will be populated during training
+    show_progress: bool = True,
 ) -> LearningResult[StateT, ActionT]:
     values: ActionStateValues[StateT, ActionT] = ActionStateValues()
     values.init_from_environment(environment=environment, initializer=initializer)
@@ -31,7 +32,9 @@ def n_step_tree_backup(
     policy: Greedy[StateT, ActionT] = Greedy()
     policy.init_from_environment_and_values(environment=environment, values=values)
 
-    for episode in trange(num_episodes, desc="N-Step Tree Backup Episodes", unit="episode"):
+    for episode in trange(
+        num_episodes, desc="N-Step Q(σ) Episodes", unit="episode", disable=not show_progress
+    ):
         environment.reset()
 
         store: EpisodeStepsCircularStore[StateT, ActionT] = EpisodeStepsCircularStore(n=n)

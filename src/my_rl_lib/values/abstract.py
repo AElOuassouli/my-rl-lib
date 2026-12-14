@@ -45,7 +45,20 @@ class Values(BaseModel, ABC, Generic[StateT, ActionT]):
 
     @abstractmethod
     def get_max_action_and_value(self, state: StateT) -> tuple[ActionT, float]:
-        """Get the action with the maximum value for a given state."""
+        """Get the action with the maximum value for a given state.
+
+        If several actions share the maximum, the first one is returned. Use
+        `get_max_actions_and_value` when ties must be broken.
+        """
+        pass
+
+    @abstractmethod
+    def get_max_actions_and_value(self, state: StateT) -> tuple[list[ActionT], float]:
+        """Get every action whose value equals the maximum for a given state, and that maximum.
+
+        Unlike `get_max_action_and_value`, ties are kept: greedy policies need them to break
+        ties randomly, as in Sutton & Barto (p. 27, p. 32).
+        """
         pass
 
     @abstractmethod
