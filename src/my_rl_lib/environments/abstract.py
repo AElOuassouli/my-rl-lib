@@ -2,8 +2,9 @@ from abc import ABC, abstractmethod
 from enum import Enum
 from typing import TYPE_CHECKING, Any, Generic
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
+from my_rl_lib.environments.info import InfoT, empty_step_info
 from my_rl_lib.types import ActionT, StateT
 from my_rl_lib.values.abstract import Values
 
@@ -25,13 +26,31 @@ class RenderPolicyOptions(str, Enum):
     GREEDY_AGENT = "greedy_agent"
 
 
-class StepResult(BaseModel, Generic[StateT]):
+class StepResult(BaseModel, Generic[StateT, InfoT]):
+    """The outcome of one environment step.
+
+    Attributes:
+        next_state: The state reached.
+        reward: The reward received.
+        info: Typed diagnostics about the step, never used for learning (see
+            `my_rl_lib.environments.info`). Defaults to an empty `StepInfo`; environments
+            that report more must pass it explicitly.
+    """
+
     next_state: StateT
     reward: float
+    info: InfoT = Field(default_factory=empty_step_info)
 
 
-class Environment(BaseModel, ABC, Generic[StateT, ActionT]):
-    """Abstract base class for reinforcement learning environments."""
+class Environment(BaseModel, ABC, Generic[StateT, ActionT, InfoT]):
+    """Abstract base class for reinforcement learning environments.
+
+    Generic over the state type, the action type and the type of step information it
+    reports (`InfoT`, which defaults to the empty `StepInfo`). ``Environment[S, A]`` is
+    therefore ``Environment[S, A, StepInfo]``, and because `InfoT` is covariant an
+    environment reporting richer information (e.g. ``Environment[int, int,
+    OptimalActionInfo]``) is accepted wherever an ``Environment[S, A]`` is expected.
+    """
 
     type: EnvironmentType
     current_timestep: int | None = None
@@ -89,14 +108,14 @@ class Environment(BaseModel, ABC, Generic[StateT, ActionT]):
         pass
 
     @abstractmethod
-    def step(self, action: ActionT) -> StepResult[StateT]:
+    def step(self, action: ActionT) -> StepResult[StateT, InfoT]:
         """Take an action in the environment.
 
         Args:
             action: The action to take.
 
         Returns:
-            A StepResult containing the next state and reward.
+            A StepResult containing the next state, the reward and the step information.
         """
         pass
 

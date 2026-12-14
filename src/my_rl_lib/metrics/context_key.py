@@ -27,6 +27,10 @@ class ContextKey(str, Enum):
     EPSILON = "epsilon"
     IMPORTANCE_RATIO = "importance_ratio"
 
+    # Step-level scalars (same values as the matching MetricType members)
+    STEP_REWARD = "step_reward"
+    OPTIMAL_ACTION = "optimal_action"
+
     # End-of-training scalars (computed by the collector at close)
     TRAINING_TIME = "training_time"
     EPISODES_PER_SECOND = "episodes_per_second"

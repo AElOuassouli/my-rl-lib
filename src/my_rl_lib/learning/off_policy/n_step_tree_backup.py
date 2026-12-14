@@ -26,6 +26,7 @@ def n_step_tree_backup(
     gamma: float,
     initializer: Initializer,
     metrics_collector: MetricsCollector | None = None,  # Mutable: will be populated during training
+    show_progress: bool = True,
 ) -> LearningResult[StateT, ActionT]:
     """
     N-step tree backup off-policy learning algorithm.
@@ -46,6 +47,7 @@ def n_step_tree_backup(
         metrics_collector: Optional metrics collector. If provided, it will be
                           populated with training metrics during execution.
                           The collector is mutable and modified in-place.
+        show_progress: Whether to display a progress bar over episodes.
 
     Returns:
         Tuple of (learned values, learned target policy)
@@ -58,7 +60,9 @@ def n_step_tree_backup(
 
     all_state_visits: dict[StateT, int] = {}
 
-    for episode in trange(num_episodes, desc="N-Step Tree Backup Episodes", unit="episode"):
+    for episode in trange(
+        num_episodes, desc="N-Step Tree Backup Episodes", unit="episode", disable=not show_progress
+    ):
         environment.reset()
 
         store: EpisodeStepsCircularStore[StateT, ActionT] = EpisodeStepsCircularStore(n=n)

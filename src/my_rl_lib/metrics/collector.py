@@ -3,7 +3,10 @@
 import atexit
 import time
 import warnings
+from dataclasses import dataclass
 from typing import Any, Literal, Set
+
+import numpy as np
 
 from my_rl_lib.metrics.backends.base import LoggingBackend
 from my_rl_lib.metrics.context_key import ContextKey
@@ -24,6 +27,7 @@ from my_rl_lib.metrics.handlers import (
     ValueFunctionHeatmapHandler,
 )
 from my_rl_lib.metrics.metric_type import ArtifactType, MediaType, MetricType
+from my_rl_lib.metrics.series import MetricSeries, XLabel, metric_key_name
 from my_rl_lib.metrics.settings import MetricCollectionSettings
 
 # Default handlers for standard metrics
@@ -54,12 +58,37 @@ END_OF_TRAINING_HANDLERS: dict[Any, type[MetricHandler]] = {
 }
 
 
+@dataclass
+class _RunAggregate:
+    """Running sums of one metric over the completed runs of a collector."""
+
+    x: np.ndarray
+    x_label: XLabel
+    number_of_runs: int
+    total: np.ndarray
+    total_of_squares: np.ndarray
+
+
 class MetricsCollector:
     """
     Collects training metrics with optional backend logging.
 
     Supports both in-memory storage and async logging to backends (e.g., TensorBoard).
     Handlers can be configured per-metric with custom logging frequencies.
+
+    With in-memory storage, a collector can also average learning curves over several
+    independent runs: call `start_run` before each run, then read the averaged curves
+    with `get_series`.
+
+    Examples:
+        >>> collector = MetricsCollector(track=[MetricType.STEP_REWARD])
+        >>> for seed in range(100):
+        ...     random.seed(seed)
+        ...     collector.start_run()
+        ...     simple_bandit(KArmedBandit(seed=seed), num_steps=1000, epsilon=0.1,
+        ...                   step_size=SampleAverageStepSize(), metrics_collector=collector,
+        ...                   show_progress=False)
+        >>> collector.get_series(MetricType.STEP_REWARD).y  # mean reward at each step
     """
 
     def __init__(
@@ -225,6 +254,14 @@ class MetricsCollector:
         self.metrics: dict[str, list[float]] | None = None
         self._metadata: dict[str, list[dict[str, int]]] | None = None
 
+        # Context keys whose values on_episode_end stores in memory: every tracked scalar
+        # metric that has a matching ContextKey (they share their string values).
+        self._in_memory_context_keys: list[ContextKey] = []
+
+        # Averaging across runs (see start_run / get_series)
+        self._run_aggregates: dict[str, _RunAggregate] = {}
+        self._completed_runs = 0
+
         if keep_in_memory:
             # Only store scalar metrics in memory
             scalar_metrics = {
@@ -234,6 +271,11 @@ class MetricsCollector:
             }
             self.metrics = {metric.value: [] for metric in scalar_metrics}
             self._metadata = {metric.value: [] for metric in scalar_metrics}
+            self._in_memory_context_keys = [
+                ContextKey(metric.value)
+                for metric in scalar_metrics
+                if metric.value in ContextKey._value2member_map_
+            ]
 
         # Register cleanup
         if backend:
@@ -305,21 +347,13 @@ class MetricsCollector:
                     context_key, context[context_key]
                 )
 
-        # Store scalars in memory if enabled
+        # Store tracked scalars in memory if enabled
         if self.metrics is not None and self._metadata is not None:
-            for context_key in [
-                ContextKey.EPISODE_REWARD,
-                ContextKey.EPISODE_STEPS,
-                ContextKey.TD_ERROR,
-                ContextKey.VALUE_CHANGE,
-                ContextKey.EPSILON,
-                ContextKey.IMPORTANCE_RATIO,
-            ]:
+            for context_key in self._in_memory_context_keys:
                 if context_key in context:
                     metric_name = context_key.value
-                    if metric_name in self.metrics:
-                        self.metrics[metric_name].append(context[context_key])
-                        self._metadata[metric_name].append({"episode": episode})
+                    self.metrics[metric_name].append(context[context_key])
+                    self._metadata[metric_name].append({"episode": episode})
 
         # Determine which metrics to log this episode (based on frequency)
         handlers_to_run: dict[MetricType | MediaType, MetricHandler] = {}
@@ -622,7 +656,7 @@ class MetricsCollector:
 
     def reset(self) -> None:
         """
-        Clear all recorded metrics.
+        Clear all recorded metrics, including the averages over completed runs.
 
         Requires keep_in_memory=True.
         """
@@ -635,6 +669,168 @@ class MetricsCollector:
         for metric_name in self.metrics:
             self.metrics[metric_name].clear()
             self._metadata[metric_name].clear()
+
+        self._run_aggregates.clear()
+        self._completed_runs = 0
+
+    #######
+    # Learning curves and averaging across runs
+
+    @property
+    def number_of_runs(self) -> int:
+        """Number of runs recorded: completed runs, plus the current one if it has data."""
+        return self._completed_runs + (0 if self._current_run_is_empty() else 1)
+
+    def start_run(self) -> None:
+        """Start a new independent run, to average learning curves across runs.
+
+        The run recorded so far (if any) is folded into running per-point sums, and the
+        per-run values are cleared, so memory does not grow with the number of runs.
+        Call it before each run, including the first; calling it twice in a row is a
+        no-op. Averages are then read with `get_series`.
+
+        Values returned by `get_metric`, `get_summary` and `export` are those of the
+        current run only.
+
+        Raises:
+            RuntimeError: If in-memory storage is disabled (averaging is in-memory only).
+            ValueError: If the run just finished is not consistent with the previous ones:
+                a metric with a different number of points, or a metric recorded in some
+                runs only.
+        """
+        metrics = self._require_in_memory_metrics()
+        if self._current_run_is_empty():
+            return
+
+        self._run_aggregates = self._aggregates_including_current_run()
+        self._completed_runs += 1
+
+        assert self._metadata is not None
+        for metric_name in metrics:
+            metrics[metric_name].clear()
+            self._metadata[metric_name].clear()
+
+    def get_series(self, key: MetricType | ContextKey | str) -> MetricSeries:
+        """Get the learning curve of a tracked metric.
+
+        For a single run (`start_run` never called, or called once), ``y`` holds the
+        recorded values. Over several runs, ``y`` is the mean across runs at each point
+        and ``standard_deviation`` the spread across runs. Calling it does not change the
+        collector (it can be called at any time between runs).
+
+        Args:
+            key: The metric, as a `MetricType`, a `ContextKey` or its string value.
+
+        Returns:
+            The metric's `MetricSeries`. ``x`` counts episodes for episode-level metrics
+            and steps (1..N) for step-level metrics recorded with `on_step`.
+
+        Raises:
+            RuntimeError: If in-memory storage is disabled.
+            KeyError: If the metric is not tracked, or has no recorded values.
+            ValueError: If runs are not consistent (see `start_run`).
+
+        Examples:
+            >>> series = collector.get_series(MetricType.OPTIMAL_ACTION)
+            >>> series.y[-1] * 100  # % optimal action at the last step, averaged over runs
+        """
+        metrics = self._require_in_memory_metrics()
+        name = metric_key_name(key)
+        if name not in metrics:
+            raise KeyError(
+                f"Metric '{name}' is not tracked by this collector; "
+                f"tracked metrics: {sorted(metrics)}."
+            )
+
+        if self._completed_runs == 0:
+            current = self._current_run_values(name)
+            if current is None:
+                raise KeyError(f"Metric '{name}' has no recorded values.")
+            x, x_label, y = current
+            return MetricSeries(
+                key=name,
+                x=x,
+                x_label=x_label,
+                y=y,
+                standard_deviation=None,
+                number_of_runs=1,
+            )
+
+        aggregate = self._aggregates_including_current_run().get(name)
+        if aggregate is None:
+            raise KeyError(f"Metric '{name}' has no recorded values.")
+        mean = aggregate.total / aggregate.number_of_runs
+        variance = np.maximum(aggregate.total_of_squares / aggregate.number_of_runs - mean**2, 0.0)
+        return MetricSeries(
+            key=name,
+            x=aggregate.x,
+            x_label=aggregate.x_label,
+            y=mean,
+            standard_deviation=np.sqrt(variance),
+            number_of_runs=aggregate.number_of_runs,
+        )
+
+    def _require_in_memory_metrics(self) -> dict[str, list[float]]:
+        if self.metrics is None or self._metadata is None:
+            raise RuntimeError(
+                "Metrics not stored in memory. "
+                "Initialize with keep_in_memory=True to use this method."
+            )
+        return self.metrics
+
+    def _current_run_is_empty(self) -> bool:
+        return self.metrics is None or all(not values for values in self.metrics.values())
+
+    def _current_run_values(self, name: str) -> tuple[np.ndarray, XLabel, np.ndarray] | None:
+        """x, x label and y of one metric in the current run, or None if not recorded."""
+        assert self.metrics is not None and self._metadata is not None
+        values = self.metrics[name]
+        if not values:
+            return None
+        metadata = self._metadata[name]
+        y = np.asarray(values, dtype=float)
+        if "step" in metadata[0]:
+            return np.arange(1, len(values) + 1), "step", y
+        return np.asarray([entry["episode"] for entry in metadata]), "episode", y
+
+    def _aggregates_including_current_run(self) -> dict[str, _RunAggregate]:
+        """New aggregates = completed runs + the current run. Does not mutate the collector."""
+        assert self.metrics is not None
+        if self._current_run_is_empty():
+            return dict(self._run_aggregates)
+
+        run_number = self._completed_runs + 1
+        aggregates: dict[str, _RunAggregate] = {}
+        for name in self.metrics:
+            current = self._current_run_values(name)
+            previous = self._run_aggregates.get(name)
+            if current is None and previous is None:
+                continue
+            if current is None or (previous is None and self._completed_runs > 0):
+                raise ValueError(
+                    f"Metric '{name}' is recorded in some runs but not in run {run_number}: "
+                    "every run must record the same metrics to be averaged."
+                )
+            x, x_label, y = current
+            if previous is None:
+                aggregates[name] = _RunAggregate(
+                    x=x, x_label=x_label, number_of_runs=1, total=y, total_of_squares=y**2
+                )
+                continue
+            if len(y) != len(previous.total):
+                raise ValueError(
+                    f"Metric '{name}' has {len(y)} points in run {run_number} but "
+                    f"{len(previous.total)} in the previous runs: runs must have the same "
+                    "length to be averaged point by point."
+                )
+            aggregates[name] = _RunAggregate(
+                x=previous.x,
+                x_label=previous.x_label,
+                number_of_runs=previous.number_of_runs + 1,
+                total=previous.total + y,
+                total_of_squares=previous.total_of_squares + y**2,
+            )
+        return aggregates
 
     def __enter__(self) -> "MetricsCollector":
         """Context manager support."""

@@ -1,4 +1,5 @@
 from abc import ABC, abstractmethod
+from enum import Enum
 from functools import wraps
 from random import choices
 from typing import TYPE_CHECKING, Any, Callable, Generic
@@ -13,6 +14,44 @@ if TYPE_CHECKING:
 
 # Default tolerance for probability validation
 PROBABILITY_VALIDATION_TOLERANCE = 1e-6
+
+
+class TieBreaking(str, Enum):
+    """How a greedy policy treats several actions that share the maximal value.
+
+    Attributes:
+        RANDOM: The greedy probability is split equally among all tied actions. Sampling
+            from the policy is then "argmax with ties broken randomly", as in Sutton & Barto
+            (p. 27 and p. 32). This is the default.
+        FIRST: The first maximal action (dictionary order) receives all the greedy
+            probability. This was the library's behaviour before tie-breaking was added;
+            use it to reproduce earlier results.
+    """
+
+    RANDOM = "random"
+    FIRST = "first"
+
+
+def get_greedy_actions(
+    values: Values[StateT, ActionT], state: StateT, tie_breaking: TieBreaking
+) -> list[ActionT]:
+    """Get the greedy actions of a state, according to a tie-breaking rule.
+
+    Args:
+        values: The action values to be greedy with respect to.
+        state: The state whose greedy actions are wanted.
+        tie_breaking: `TieBreaking.RANDOM` returns every maximal action,
+            `TieBreaking.FIRST` returns only the first one.
+
+    Returns:
+        The non-empty list of greedy actions.
+    """
+    if tie_breaking == TieBreaking.FIRST:
+        first_max_action, _ = values.get_max_action_and_value(state)
+        return [first_max_action]
+
+    max_actions, _ = values.get_max_actions_and_value(state)
+    return max_actions
 
 
 def validate_probabilities(

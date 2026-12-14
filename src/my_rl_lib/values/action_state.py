@@ -92,6 +92,9 @@ class ActionStateValues(Values[StateT, ActionT], Generic[StateT, ActionT]):
         Args:
             state: The state for which to find the best action.
 
+        If several actions share the maximal value, the first one (dictionary order) is
+        returned. Use `get_max_actions_and_value` when ties must be broken.
+
         Returns:
             A tuple containing the best action and its corresponding value.
         """
@@ -111,6 +114,42 @@ class ActionStateValues(Values[StateT, ActionT], Generic[StateT, ActionT]):
         best_value = state_actions[best_action]
 
         return best_action, best_value
+
+    def get_max_actions_and_value(self, state: StateT) -> tuple[list[ActionT], float]:
+        """
+        Get all the actions with the maximum value for a given state.
+
+        Ties are kept (exact equality to the maximum), so that greedy policies can break
+        them randomly (Sutton & Barto, p. 27 and p. 32).
+
+        Args:
+            state: The state for which to find the best actions.
+
+        Returns:
+            A tuple containing the list of maximal actions (in dictionary order) and the
+            maximal value.
+
+        Examples:
+            >>> values.set_value((0, 0), 1.0)
+            >>> values.set_value((0, 1), 1.0)
+            >>> values.get_max_actions_and_value(0)
+            ([0, 1], 1.0)
+        """
+        if self.values is None:
+            raise ValueError("Action-state values have not been initialized.")
+
+        if state not in self.values:
+            raise ValueError(f"State {state} not found in action-state values.")
+
+        state_actions = self.values[state]
+
+        if not state_actions:
+            raise ValueError(f"No possible actions found for state {state}.")
+
+        max_value = max(state_actions.values())
+        max_actions = [action for action, value in state_actions.items() if value == max_value]
+
+        return max_actions, max_value
 
     def get_expected_value(
         self,

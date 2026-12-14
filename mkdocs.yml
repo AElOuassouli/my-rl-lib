@@ -64,6 +64,7 @@ nav:
       - Overview: api/index.md
       - Environments: api/environments.md
       - Learning:
+          - Bandits: api/learning-bandits.md
           - On-Policy: api/learning-on-policy.md
           - Off-Policy: api/learning-off-policy.md
       - Policies: api/policies.md
@@ -75,3 +76,4 @@ nav:
       - Q-Learning Windy Grid World: examples/q-learning-windy-gridworld.md
       - N-Step Tree Backup Windy Grid World: examples/n-step-tree-backup-mlflow.md
       - Metrics Tracking: examples/metrics-tracking.md
+      - k-Armed Bandits: examples/k-armed-bandit.md

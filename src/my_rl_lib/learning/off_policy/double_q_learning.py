@@ -1,3 +1,4 @@
+import random
 from typing import Any
 
 import numpy as np
@@ -21,6 +22,7 @@ def double_q_learning(
     epsilon: float,
     initializer: Initializer,
     metrics_collector: MetricsCollector | None = None,
+    show_progress: bool = True,
 ) -> DoubleQLearningResult[StateT, ActionT]:
     # Initialize action-state values for
 
@@ -36,7 +38,9 @@ def double_q_learning(
 
     all_state_visits: dict[StateT, int] = {}
 
-    for episode in trange(num_episodes, desc="Double Q-Learning Episodes", unit="episode"):
+    for episode in trange(
+        num_episodes, desc="Double Q-Learning Episodes", unit="episode", disable=not show_progress
+    ):
         environment.reset()
         episode_reward = 0.0
         episode_steps = 0
@@ -64,7 +68,9 @@ def double_q_learning(
             current_q_value = values_to_update.get_value((St, At))
 
             # compute update
-            max_action, _ = values_to_update.get_max_action_and_value(St1)
+            # greedy action of the updated estimate, ties broken randomly (Sutton & Barto p. 135)
+            max_actions, _ = values_to_update.get_max_actions_and_value(St1)
+            max_action = random.choice(max_actions)
             target_value = values_for_target.get_value((St1, max_action))
             update = Rt1 + gamma * target_value - current_q_value
             values_to_update.set_value((St, At), current_q_value + alpha * update)

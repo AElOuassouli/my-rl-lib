@@ -20,6 +20,7 @@ def sarsa(
     epsilon: float,
     initializer: Initializer,
     metrics_collector: MetricsCollector | None = None,
+    show_progress: bool = True,
 ) -> LearningResult[StateT, ActionT]:
     # validate parameters
     if num_episodes <= 0:
@@ -37,7 +38,7 @@ def sarsa(
 
     all_state_visits: dict[StateT, int] = {}
 
-    for episode in trange(num_episodes):
+    for episode in trange(num_episodes, disable=not show_progress):
         environment.reset()
         state = environment.current_state
         assert state is not None  # set by reset()

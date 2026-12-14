@@ -130,3 +130,47 @@ class TestAdd:
         v1 = _make_values()
         with pytest.raises(ValueError):
             v1.add(MagicMock())
+
+
+def _make_four_action_values(state_values: list[float]) -> ActionStateValues:
+    """Build ActionStateValues with one state (0) and four actions with the given values."""
+    env = MagicMock()
+    env.get_terminal_states.return_value = []
+    env.get_actions_per_state.return_value = {0: [0, 1, 2, 3]}
+    init = Initializer(
+        initializer_type=InitializerType.CONSTANT,
+        terminal_states_value=None,
+        constant_value_non_terminal=0.0,
+    )
+    values = ActionStateValues()
+    values.init_from_environment(env, init)
+    for action, value in enumerate(state_values):
+        values.set_value((0, action), value)
+    return values
+
+
+class TestGetMaxActionsAndValue:
+    def test_single_maximum(self):
+        values = _make_four_action_values([1.0, 3.0, 2.0, 0.0])
+        assert values.get_max_actions_and_value(0) == ([1], pytest.approx(3.0))
+
+    def test_all_tied_returns_every_action(self):
+        values = _make_four_action_values([0.0, 0.0, 0.0, 0.0])
+        assert values.get_max_actions_and_value(0) == ([0, 1, 2, 3], pytest.approx(0.0))
+
+    def test_partial_tie_returns_tied_actions_in_order(self):
+        values = _make_four_action_values([2.0, -1.0, 2.0, 1.0])
+        assert values.get_max_actions_and_value(0) == ([0, 2], pytest.approx(2.0))
+
+    def test_invalid_state_raises(self):
+        values = _make_four_action_values([0.0, 0.0, 0.0, 0.0])
+        with pytest.raises(ValueError, match="not found"):
+            values.get_max_actions_and_value(99)
+
+    def test_uninitialised_raises(self):
+        with pytest.raises(ValueError, match="not been initialized"):
+            ActionStateValues().get_max_actions_and_value(0)
+
+    def test_single_max_action_variant_still_returns_first(self):
+        values = _make_four_action_values([2.0, -1.0, 2.0, 1.0])
+        assert values.get_max_action_and_value(0) == (0, pytest.approx(2.0))
