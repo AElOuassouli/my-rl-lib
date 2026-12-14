@@ -1,40 +1,17 @@
-from pydantic import BaseModel
 from my_rl_lib.values import ActionStateValues
 from my_rl_lib.types import StateT, ActionT
 from my_rl_lib.values.initializer import Initializer
 from my_rl_lib.policies.epsilon_greedy import EpsilonGreedy
+from my_rl_lib.planning.deterministic import PlanningModel
 
 from typing import Generic, TYPE_CHECKING
-import random
+
 
 if TYPE_CHECKING:
     from my_rl_lib.environments.abstract import Environment
 
 
-class PlanningModel(BaseModel, Generic[StateT, ActionT]):
-    # describes a model of an environment. Provides for each state-action pair, the reward and
-    # the next state.
-    model: dict[tuple[StateT, ActionT], tuple[StateT, float]]
-
-    def __init__(self) -> None:
-        self.model: dict[tuple[StateT, ActionT], tuple[StateT, float]] = {}
-
-    def get_random_previously_taken_state_action_pair(self) -> tuple[StateT, ActionT] | None:
-        return random.choice(list(self.model.keys())) if len(self.model) > 0 else None
-
-    def get_reward_and_next_state(self, state: StateT, action: ActionT) -> tuple[StateT, float]:
-        if (state, action) not in self.model:
-            raise ValueError(f"State-Action pair {(state, action)} does not exist in this model")
-
-        return self.model[(state, action)]
-
-    def update_model(
-        self, state: StateT, action: ActionT, reward: float, next_state: StateT
-    ) -> None:
-        self.model[(state, action)] = (next_state, reward)
-
-
-class DynaQ(BaseModel, Generic[StateT, ActionT]):
+class DynaQ(Generic[StateT, ActionT]):
     def __init__(
         self,
         environment: Environment[StateT, ActionT],
@@ -46,7 +23,7 @@ class DynaQ(BaseModel, Generic[StateT, ActionT]):
     ):
         self.environment = environment
 
-        self.values: ActionStateValues[StateT, ActionT] = ActionStateValues()
+        self.values: ActionStateValues[StateT, ActionT] = ActionStateValues[StateT, ActionT]()
         self.values.init_from_environment(environment, initializer)
 
         self.planning_model: PlanningModel[StateT, ActionT] = PlanningModel()
