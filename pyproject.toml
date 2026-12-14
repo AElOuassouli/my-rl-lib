@@ -1,6 +1,6 @@
 [project]
 name = "my-rl-lib"
-version = "0.1.0"
+version = "0.2.0"
 description = "A modular reinforcement learning library implementing on-policy and off-policy algorithms with flexible metrics collection."
 readme = "README.md"
 authors = [

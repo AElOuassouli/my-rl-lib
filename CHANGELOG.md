@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-14
+
 ### Added
 
 - k-armed bandits (Sutton & Barto, chapter 2):
@@ -22,7 +24,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `show_progress` argument on every learning algorithm, to silence progress bars when running many seeds.
 - Top-level exports for the new API, plus `EpsilonGreedy`, `Greedy`, `MetricsCollector` and `MetricType`.
 - Documentation: bandit API page, learning curves in the metrics API page, a "k-Armed Bandits" example page, and an "Averaging runs and plotting" section in the metrics example.
-
+- Off-policy algorithm: n-step Q(σ) (`n_step_q_alpha`), mixing sampled and expected backups; no metrics collection yet.
+- Planning (Sutton & Barto, chapter 8), for deterministic environments:
+  - `PlanningModel` (`planning/deterministic.py`): a tabular model storing the last observed reward and next state of each state-action pair, with predecessor lookup.
+  - Tabular Dyna-Q (`DynaQ`) and Dyna-Q with prioritized sweeping (`learning/dyna_q/`).
 - Off-policy algorithm: n-step tree backup, with metrics collector support (episode reward/steps, TD error, value change).
 - Auto-generated API documentation (MkDocs + Material + mkdocstrings).
 - Example script demonstrating n-step tree backup + MLflow on Windy Grid World.
@@ -30,7 +35,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - `n_step_q_alpha`: the function in `learning/off_policy/n_step_q_alpha.py` was named `n_step_tree_backup`, clashing with the real tree-backup algorithm; it is now `n_step_q_alpha`, and its progress bar reads "N-Step Q(σ) Episodes".
-
 - `n_step_tree_backup`: the training loop never advanced its time step, causing an infinite loop for episodes longer than one step.
 - `Policy.get_actions_probabilities_given_state`: fixed a state/action key mix-up that raised a spurious mypy type error and could mask a missing-state lookup.
 - `compute_n_step_tree_backup_return`: guarded against `None` rewards and fixed action-probability dicts being iterated as `(key, value)` pairs instead of via `.items()`.
@@ -43,7 +47,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `MetricsCollector` stores every tracked scalar `MetricType` in memory from `on_episode_end`, instead of a fixed list of six keys.
 - Tests that checked one update from zero-initialised values no longer assume action 0 is taken first (`tests/helpers.py`).
 - Dependencies: `typing-extensions` is now a direct dependency (for `TypeVar` defaults on Python 3.12).
-
 - `n_step_tree_backup`: `behavior_policy` is now updated in-place from the same learned action-values as the target policy at every `tau` step. Previously it stayed frozen at its initial values for the whole run, so a fixed, uninformed policy kept exploring the environment even late in training — on Windy Grid World this could make every episode take tens of thousands of steps. Correctness is unaffected: the tree-backup return only ever reads from the target policy.
 - `n_step_tree_backup`: now tracks per-episode state visits and forwards `ContextKey.STATE_VISITS`/`VALUE_FUNCTION`/`ENVIRONMENT` to the metrics collector (matching `q_learning`), so state/value heatmaps, the greedy-agent animation, and the registered-model artifact are actually produced instead of being silently skipped.
 
