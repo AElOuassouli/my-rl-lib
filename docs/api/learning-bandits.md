@@ -8,6 +8,13 @@ values, policies and metrics as the TD methods.
 
 ::: my_rl_lib.learning.bandit.simple_bandit
 
+## Gradient bandit algorithm
+
+::: my_rl_lib.learning.bandit.gradient_bandit
+
+It returns a `GradientBanditResult`, documented with the other result types under
+[Shared Utilities](learning-off-policy.md#shared-utilities).
+
 ## Step sizes
 
 ::: my_rl_lib.learning.step_size

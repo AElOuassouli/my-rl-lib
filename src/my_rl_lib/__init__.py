@@ -3,6 +3,7 @@
 from my_rl_lib.environments.info import OptimalActionInfo, StepInfo
 from my_rl_lib.environments.k_armed_bandit import KArmedBandit
 from my_rl_lib.environments.windy_grid_world import WindyGridWorld
+from my_rl_lib.learning.bandit.gradient_bandit import gradient_bandit
 from my_rl_lib.learning.bandit.simple_bandit import simple_bandit
 from my_rl_lib.learning.off_policy.double_q_learning import double_q_learning
 from my_rl_lib.learning.off_policy.n_step_sarsa_off_policy import n_step_sarsa_off_policy
@@ -10,7 +11,7 @@ from my_rl_lib.learning.off_policy.q_learning import q_learning
 from my_rl_lib.learning.on_policy.expected_sarsa import expected_sarsa
 from my_rl_lib.learning.on_policy.n_step_sarsa import n_step_sarsa
 from my_rl_lib.learning.on_policy.sarsa import sarsa
-from my_rl_lib.learning.result import DoubleQLearningResult, LearningResult
+from my_rl_lib.learning.result import DoubleQLearningResult, GradientBanditResult, LearningResult
 from my_rl_lib.learning.step_size import ConstantStepSize, SampleAverageStepSize, StepSize
 from my_rl_lib.metrics.collector import MetricsCollector
 from my_rl_lib.metrics.metric_type import MetricType
@@ -32,6 +33,7 @@ __all__ = [
     "OptimalActionInfo",
     # Algorithms
     "simple_bandit",
+    "gradient_bandit",
     "sarsa",
     "expected_sarsa",
     "n_step_sarsa",
@@ -56,6 +58,7 @@ __all__ = [
     # Results
     "LearningResult",
     "DoubleQLearningResult",
+    "GradientBanditResult",
     # Values
     "ActionStateValues",
     "Initializer",

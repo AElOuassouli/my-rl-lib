@@ -152,6 +152,27 @@ simple_bandit(KArmedBandit(seed=0), num_steps=1000, epsilon=0.0,
               step_size=ConstantStepSize(alpha=0.1), initializer=optimistic)
 ```
 
+## Gradient bandit (§2.8)
+
+`gradient_bandit` learns a preference H(a) for each arm, acts with their soft-max
+(eq. 2.11) and updates the preferences by stochastic gradient ascent with a reward
+baseline R̄ (eq. 2.12). R̄ is the average of the rewards including the current one. Figure
+2.5 shifts the true values up by 4, where the baseline matters:
+
+```python
+from my_rl_lib import KArmedBandit, gradient_bandit
+
+result = gradient_bandit(KArmedBandit(seed=0, q_star_initial_mean=4.0), num_steps=1000,
+                         alpha=0.1)
+
+result.policy.get_actions_probabilities_given_state(0)   # π(a) of each arm
+result.preferences.get_value((0, 3))                     # H(3): a preference, not an estimate of q*(3)
+result.baseline[0]                                       # R̄, the average reward
+```
+
+With `baseline=False`, R̄ stays 0: every reward, all around 4 here, then raises the
+preference of the arm just taken, and the algorithm learns much more slowly.
+
 ## The bandit's reward distributions (Figure 2.1)
 
 ```python

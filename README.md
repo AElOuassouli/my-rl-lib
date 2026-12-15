@@ -4,7 +4,7 @@ A minimal reinforcement learning toolkit built for learning purposes. This libra
 
 ## Features
 
-- **Bandit algorithms** — simple bandit algorithm with sample-average or constant step sizes, and ε-greedy or Upper-Confidence-Bound (UCB) action selection
+- **Bandit algorithms** — simple bandit algorithm with sample-average or constant step sizes, and ε-greedy or Upper-Confidence-Bound (UCB) action selection; gradient bandit algorithm (soft-max over learned preferences, with a reward baseline)
 - **On-policy algorithms** — SARSA, Expected SARSA, n-step SARSA
 - **Off-policy algorithms** — Q-Learning, Double Q-Learning, n-step off-policy SARSA (with importance sampling), n-step Tree Backup
 - **Environments** — Abstract base class + k-armed bandit testbed + Windy Grid World
@@ -57,6 +57,7 @@ result = sarsa(
 | Algorithm | Type | Module |
 |---|---|---|
 | Simple bandit (ε-greedy or UCB action selection) | Bandit | `learning.bandit.simple_bandit` |
+| Gradient bandit (soft-max over preferences, reward baseline) | Bandit | `learning.bandit.gradient_bandit` |
 | SARSA | On-policy | `learning.on_policy.sarsa` |
 | Expected SARSA | On-policy | `learning.on_policy.expected_sarsa` |
 | n-step SARSA | On-policy | `learning.on_policy.n_step_sarsa` |
@@ -147,7 +148,7 @@ Then open `http://127.0.0.1:8000`.
 src/my_rl_lib/
 ├── environments/   # Abstract environment, step information, k-armed bandit, Windy Grid World
 ├── learning/
-│   ├── bandit/     # Simple bandit algorithm
+│   ├── bandit/     # Simple bandit algorithm, gradient bandit algorithm
 │   ├── step_size.py # Step-size schedules (sample average, constant)
 │   ├── on_policy/  # SARSA, Expected SARSA, n-step SARSA
 │   └── off_policy/ # Q-Learning, Double Q-Learning, n-step off-policy SARSA, n-step Tree Backup
