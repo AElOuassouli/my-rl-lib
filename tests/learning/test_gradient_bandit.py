@@ -51,6 +51,15 @@ class TestReturnAndValidation:
         assert set(result.preferences.values[BANDIT_STATE]) == set(range(10))
         assert set(result.baseline) == {BANDIT_STATE}
 
+    def test_policy_field_is_typed_softmax(self) -> None:
+        # Typed on purpose: `result.policy.temperature` must type-check (mypy strict) since
+        # GradientBanditResult.policy is typed Softmax, not the abstract Policy.
+        result: GradientBanditResult[int, int] = gradient_bandit(
+            KArmedBandit(seed=0), num_steps=1, show_progress=False
+        )
+        temperature: float = result.policy.temperature
+        assert temperature == 1.0
+
     @pytest.mark.parametrize("num_steps", [0, -5])
     def test_invalid_num_steps(self, num_steps):
         with pytest.raises(ValueError, match="num_steps"):

@@ -120,6 +120,27 @@ class TestEdgeCases:
             policy.update_probabilities_for_state(42, values)
 
 
+NON_FINITE_VALUES = [float("inf"), float("-inf"), float("nan")]
+
+
+class TestNonFiniteValues:
+    @pytest.mark.parametrize("bad_value", NON_FINITE_VALUES, ids=["+inf", "-inf", "nan"])
+    def test_initialisation_raises(self, bad_value):
+        env, values = _make_env_and_values({0: 1.0, 1: bad_value})
+        policy: Softmax[int, int] = Softmax()
+        with pytest.raises(ValueError, match=f"state {STATE} has non-finite values"):
+            policy.init_from_environment_and_values(env, values)
+
+    @pytest.mark.parametrize("bad_value", NON_FINITE_VALUES, ids=["+inf", "-inf", "nan"])
+    def test_per_state_update_raises(self, bad_value):
+        env, values = _make_env_and_values({0: 1.0, 1: 2.0})
+        policy: Softmax[int, int] = Softmax()
+        policy.init_from_environment_and_values(env, values)
+        values.set_value((STATE, 1), bad_value)
+        with pytest.raises(ValueError, match=f"state {STATE} has non-finite values"):
+            policy.update_probabilities_for_state(STATE, values)
+
+
 class TestSimpleBandit:
     def test_runs_as_simple_bandit_policy(self):
         policy: Softmax[int, int] = Softmax()
