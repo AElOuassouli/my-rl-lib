@@ -98,7 +98,18 @@ def validate_probabilities(
 
 
 class Policy(BaseModel, ABC, Generic[StateT, ActionT]):
-    """Abstract base class for policies in reinforcement learning."""
+    """Abstract base class for policies in reinforcement learning.
+
+    A policy keeps π(a | s) for every state in `action_probabilities_per_state`. A
+    concrete policy implements only `update_probabilities_for_state`: the template method
+    `update_probabilities` calls it on every state and then checks that each state's
+    probabilities sum to 1. A policy that learns from its own choices (such as
+    `UpperConfidenceBound`) also overrides `select_action` to record the drawn action.
+
+    Attributes:
+        action_probabilities_per_state: π(a | s) per state, or None before
+            `init_from_environment_and_values`. States with no actions map to an empty dict.
+    """
 
     action_probabilities_per_state: dict[StateT, dict[ActionT, float]] | None = None
 
@@ -172,14 +183,27 @@ class Policy(BaseModel, ABC, Generic[StateT, ActionT]):
 
         return self.action_probabilities_per_state[state]
 
-    @abstractmethod
     @validate_probabilities()
     def update_probabilities(self, values: Values[StateT, ActionT]) -> None:
-        """Update probabilities for all states.
+        """Update probabilities for all states, then check that each state's sum to 1.
 
-        States with no actions keep an empty probability dict.
+        A template method: it calls `update_probabilities_for_state` on every state, so
+        subclasses implement only that method, and the check runs for every policy. States
+        with no actions keep an empty probability dict and are not checked. The
+        incremental `update_probabilities_for_state` is not checked.
+
+        Args:
+            values: The action values Q(s, a).
+
+        Raises:
+            ValueError: If the probabilities have not been initialised, or if a state's
+                probabilities do not sum to 1 (within `PROBABILITY_VALIDATION_TOLERANCE`).
         """
-        pass
+        if self.action_probabilities_per_state is None:
+            raise ValueError("Action probabilities have not been initialized.")
+
+        for state in self.action_probabilities_per_state:
+            self.update_probabilities_for_state(state, values)
 
     @abstractmethod
     def update_probabilities_for_state(

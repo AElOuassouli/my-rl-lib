@@ -6,7 +6,7 @@ A minimal reinforcement learning toolkit built for learning purposes. This libra
 
 - **Bandit algorithms** — simple bandit algorithm with sample-average or constant step sizes, and ε-greedy or Upper-Confidence-Bound (UCB) action selection
 - **On-policy algorithms** — SARSA, Expected SARSA, n-step SARSA
-- **Off-policy algorithms** — Q-Learning, Double Q-Learning, n-step off-policy SARSA (with importance sampling)
+- **Off-policy algorithms** — Q-Learning, Double Q-Learning, n-step off-policy SARSA (with importance sampling), n-step Tree Backup
 - **Environments** — Abstract base class + k-armed bandit testbed + Windy Grid World
 - **Policies** — Epsilon-greedy, Greedy (ties broken randomly, as in the book), Upper-Confidence-Bound
 - **Value functions** — Action-state values Q(s, a) with configurable initialisation strategies
@@ -63,6 +63,7 @@ result = sarsa(
 | Q-Learning | Off-policy | `learning.off_policy.q_learning` |
 | Double Q-Learning | Off-policy | `learning.off_policy.double_q_learning` |
 | n-step SARSA (off-policy) | Off-policy | `learning.off_policy.n_step_sarsa_off_policy` |
+| n-step Tree Backup | Off-policy | `learning.off_policy.n_step_tree_backup` |
 
 ## Metrics & MLflow
 
@@ -149,7 +150,7 @@ src/my_rl_lib/
 │   ├── bandit/     # Simple bandit algorithm
 │   ├── step_size.py # Step-size schedules (sample average, constant)
 │   ├── on_policy/  # SARSA, Expected SARSA, n-step SARSA
-│   └── off_policy/ # Q-Learning, Double Q-Learning, n-step off-policy SARSA
+│   └── off_policy/ # Q-Learning, Double Q-Learning, n-step off-policy SARSA, n-step Tree Backup
 ├── metrics/        # Collectors, learning curves, plots, handlers, MLflow backend
 ├── policies/       # Epsilon-greedy, Greedy, Upper-Confidence-Bound
 └── values/         # Q(s,a) storage and initialisation

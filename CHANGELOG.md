@@ -17,6 +17,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `simple_bandit` takes a `policy` argument (for example `policy=UpperConfidenceBound(c=2)`), as an alternative to `epsilon`: exactly one of the two must be given. `epsilon` and `step_size` are now optional; without `step_size`, sample averages are used. Calls with `epsilon=` behave and seed exactly as before. The progress bar reads "Bandit".
 - States with no actions: `Greedy`, `EpsilonGreedy` and `UpperConfidenceBound` keep an empty probability dict for them and skip them when updating probabilities (`Greedy` and `EpsilonGreedy` used to fail on such a state); the probability validation skips them too. `select_action` on such a state still raises `ValueError`.
 
+### Fixed
+
+- The probability validation (each state's action probabilities sum to 1) now runs on every concrete policy. `Policy.update_probabilities` is a template method that calls `update_probabilities_for_state` on each state and then validates, so `Greedy`, `EpsilonGreedy`, `UpperConfidenceBound` and any new policy implement only `update_probabilities_for_state`; before, only the abstract method was decorated and the check never ran. The incremental `update_probabilities_for_state` is not validated.
+- The `simple_bandit` docstring example reads `action_counts` from the (annotated) `UpperConfidenceBound` instance it passes as `policy=`, not from `result.policy` (typed `Policy`, so the example failed mypy strict). Likewise, the docstring examples of `Greedy`, `EpsilonGreedy` and `UpperConfidenceBound` annotate their policy variables (for example `policy: Greedy[int, int] = Greedy()`), so they pass mypy strict too.
+
 ## [0.2.0] - 2026-12-14
 
 ### Added

@@ -49,7 +49,7 @@ class UpperConfidenceBound(Policy[StateT, ActionT], Generic[StateT, ActionT]):
         tie_breaking: How maximising actions share the probability.
 
     Examples:
-        >>> policy = UpperConfidenceBound(c=2)
+        >>> policy: UpperConfidenceBound[int, int] = UpperConfidenceBound(c=2)
         >>> result = simple_bandit(KArmedBandit(seed=0), num_steps=1000, policy=policy)
         >>> policy.action_counts(0)   # N(a) of each arm after the run
     """
@@ -112,23 +112,6 @@ class UpperConfidenceBound(Policy[StateT, ActionT], Generic[StateT, ActionT]):
             state is unknown).
         """
         return dict(self._action_counts.get(state, {}))
-
-    def update_probabilities(self, values: Values[StateT, ActionT]) -> None:
-        """Update action probabilities for all states using UCB scores.
-
-        States with no actions keep an empty probability dict.
-
-        Args:
-            values: The action values Q(s, a).
-
-        Raises:
-            ValueError: If the probabilities have not been initialised.
-        """
-        if self.action_probabilities_per_state is None:
-            raise ValueError("Action probabilities have not been initialized.")
-
-        for state in self.action_probabilities_per_state.keys():
-            self.update_probabilities_for_state(state, values)
 
     def update_probabilities_for_state(
         self, state: StateT, values: Values[StateT, ActionT]

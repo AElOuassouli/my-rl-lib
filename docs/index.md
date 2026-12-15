@@ -6,7 +6,7 @@ A minimal reinforcement learning toolkit built for learning purposes. This libra
 
 - **Bandit algorithms** — simple bandit algorithm with sample-average or constant step sizes, and ε-greedy or Upper-Confidence-Bound (UCB) action selection
 - **On-policy algorithms** — SARSA, Expected SARSA, n-step SARSA
-- **Off-policy algorithms** — Q-Learning, Double Q-Learning, n-step off-policy SARSA (with importance sampling)
+- **Off-policy algorithms** — Q-Learning, Double Q-Learning, n-step off-policy SARSA (with importance sampling), n-step Tree Backup
 - **Environments** — Abstract base class + k-armed bandit testbed + Windy Grid World
 - **Policies** — Epsilon-greedy, Greedy (ties broken randomly, as in the book), Upper-Confidence-Bound
 - **Value functions** — Action-state values Q(s, a) with configurable initialisation strategies
