@@ -53,8 +53,9 @@ class TestReturnAndValidation:
         assert set(result.baseline) == {BANDIT_STATE}
 
     def test_policy_field_is_typed_softmax(self) -> None:
-        # Typed on purpose: `result.policy.temperature` must type-check (mypy strict) since
-        # GradientBanditResult.policy is typed Softmax, not the abstract Policy.
+        # mypy runs on `src/` only, not on `tests/`: this test checks the runtime value only.
+        # The static type (GradientBanditResult.policy typed Softmax, not the abstract Policy)
+        # is covered by mypy on `src/`, where GradientBanditResult is declared.
         result: GradientBanditResult[int, int] = gradient_bandit(
             KArmedBandit(seed=0), num_steps=1, show_progress=False
         )
