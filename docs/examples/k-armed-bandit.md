@@ -7,7 +7,8 @@ Chapter 2 of Sutton & Barto, with the library's ordinary building blocks:
   `ActionStateValues`.
 - `simple_bandit` is the algorithm of p. 32: ε-greedy selection (ties broken randomly) and
   the incremental update Q ← Q + α [R − Q], where α comes from a step-size schedule
-  (`SampleAverageStepSize` for α = 1/n, `ConstantStepSize` for a fixed α).
+  (`SampleAverageStepSize` for α = 1/n, the default, or `ConstantStepSize` for a fixed α).
+  Instead of `epsilon`, pass a `policy`, such as `UpperConfidenceBound(c=2)` (§2.7).
 - Learning curves go through the metrics system: the algorithm records the reward and
   whether the action was optimal at every step, a `MetricsCollector` averages them over
   runs, and `plot_metrics` draws them.
@@ -105,6 +106,38 @@ drifting q*, while a constant α keeps tracking it.
     The library favours readability over speed: one 10,000-step run takes 0.4–1 s
     depending on the machine, so 2000 runs take roughly 15–30 minutes per method.
     300–500 runs already show the effect clearly.
+
+## Upper-Confidence-Bound action selection: Figure 2.4
+
+`UpperConfidenceBound` selects argmax_a [Q(a) + c · sqrt(ln t / N(a))] (eq. 2.10), where
+N(a) counts the selections of arm a; an arm never selected is a maximising action. Pass it
+as `policy` instead of `epsilon`; `simple_bandit` resets its counts at the start of each
+run, so one instance can be reused:
+
+```python
+import random
+
+from my_rl_lib import (KArmedBandit, simple_bandit, EpsilonGreedy, UpperConfidenceBound,
+                       MetricsCollector, MetricType, plot_metrics)
+
+keys = [MetricType.STEP_REWARD, MetricType.OPTIMAL_ACTION]
+policies = {"UCB c = 2": UpperConfidenceBound(c=2), "ε-greedy ε = 0.1": EpsilonGreedy(epsilon=0.1)}
+collectors = {}
+for label, policy in policies.items():
+    collector = MetricsCollector(track=keys)
+    for seed in range(2000):
+        random.seed(seed)
+        collector.start_run()
+        simple_bandit(KArmedBandit(seed=seed), num_steps=1000, policy=policy,
+                      metrics_collector=collector, show_progress=False)   # sample averages
+    collectors[label] = collector
+
+plot_metrics(collectors, keys=keys, file_path="figure_2_4.png", title="UCB vs ε-greedy")
+```
+
+Expect a spike in the average reward at step 11: every arm has been tried once in the
+first 10 steps, and UCB then picks the best estimate. Afterwards UCB stays above
+ε-greedy. With c = 1 the spike is smaller.
 
 ## Optimistic initial values (§2.6)
 

@@ -148,6 +148,18 @@ class Policy(BaseModel, ABC, Generic[StateT, ActionT]):
 
         return self.action_probabilities_per_state[state]
 
+    def record_action(self, state: StateT, action: ActionT) -> None:
+        """Record that `action` was selected in `state`.
+
+        Algorithms call it after selecting an action; policies whose probabilities depend
+        on selection counts, such as `UpperConfidenceBound`, override it. The default
+        does nothing.
+
+        Args:
+            state: The state in which the action was selected.
+            action: The selected action.
+        """
+
     @abstractmethod
     @validate_probabilities()
     def update_probabilities(self, values: Values[StateT, ActionT]) -> None:

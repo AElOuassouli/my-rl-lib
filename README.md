@@ -4,11 +4,11 @@ A minimal reinforcement learning toolkit built for learning purposes. This libra
 
 ## Features
 
-- **Bandit algorithms** — simple bandit algorithm with sample-average or constant step sizes
+- **Bandit algorithms** — simple bandit algorithm with sample-average or constant step sizes, and ε-greedy or Upper-Confidence-Bound (UCB) action selection
 - **On-policy algorithms** — SARSA, Expected SARSA, n-step SARSA
 - **Off-policy algorithms** — Q-Learning, Double Q-Learning, n-step off-policy SARSA (with importance sampling)
 - **Environments** — Abstract base class + k-armed bandit testbed + Windy Grid World
-- **Policies** — Epsilon-greedy, Greedy (ties broken randomly, as in the book)
+- **Policies** — Epsilon-greedy, Greedy (ties broken randomly, as in the book), Upper-Confidence-Bound
 - **Value functions** — Action-state values Q(s, a) with configurable initialisation strategies
 - **Metrics system** — Modular collection with optional MLflow backend and in-memory storage, averaging of learning curves over runs, and plotting by metric key
 
@@ -56,7 +56,7 @@ result = sarsa(
 
 | Algorithm | Type | Module |
 |---|---|---|
-| Simple bandit | Bandit | `learning.bandit.simple_bandit` |
+| Simple bandit (ε-greedy or UCB action selection) | Bandit | `learning.bandit.simple_bandit` |
 | SARSA | On-policy | `learning.on_policy.sarsa` |
 | Expected SARSA | On-policy | `learning.on_policy.expected_sarsa` |
 | n-step SARSA | On-policy | `learning.on_policy.n_step_sarsa` |
@@ -151,7 +151,7 @@ src/my_rl_lib/
 │   ├── on_policy/  # SARSA, Expected SARSA, n-step SARSA
 │   └── off_policy/ # Q-Learning, Double Q-Learning, n-step off-policy SARSA
 ├── metrics/        # Collectors, learning curves, plots, handlers, MLflow backend
-├── policies/       # Epsilon-greedy, Greedy
+├── policies/       # Epsilon-greedy, Greedy, Upper-Confidence-Bound
 └── values/         # Q(s,a) storage and initialisation
 ```
 

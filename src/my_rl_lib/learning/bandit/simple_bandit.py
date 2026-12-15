@@ -5,9 +5,10 @@ from tqdm.auto import trange
 from my_rl_lib.environments.abstract import Environment
 from my_rl_lib.environments.info import OptimalActionInfo
 from my_rl_lib.learning.result import LearningResult
-from my_rl_lib.learning.step_size import StepSize
+from my_rl_lib.learning.step_size import SampleAverageStepSize, StepSize
 from my_rl_lib.metrics.collector import MetricsCollector
 from my_rl_lib.metrics.metric_type import MetricType
+from my_rl_lib.policies.abstract import Policy
 from my_rl_lib.policies.epsilon_greedy import EpsilonGreedy
 from my_rl_lib.types import ActionT, StateT
 from my_rl_lib.values.action_state import ActionStateValues
@@ -17,22 +18,26 @@ from my_rl_lib.values.initializer import Initializer, InitializerType
 def simple_bandit(
     environment: Environment[StateT, ActionT],
     num_steps: int,
-    epsilon: float,
-    step_size: StepSize[tuple[StateT, ActionT]],
+    epsilon: float | None = None,
+    step_size: StepSize[tuple[StateT, ActionT]] | None = None,
     initializer: Initializer | None = None,
     metrics_collector: MetricsCollector | None = None,
     show_progress: bool = True,
+    policy: Policy[StateT, ActionT] | None = None,
 ) -> LearningResult[StateT, ActionT]:
-    """A simple bandit algorithm (Sutton & Barto, p. 32), generalised to any step size.
+    """A simple bandit algorithm (Sutton & Barto, p. 32), generalised to any step size and policy.
 
-    At each step: select an action ε-greedily (ties broken randomly), observe the reward
-    R, and move the estimate towards it,
+    At each step: select an action with the policy (ε-greedy with ties broken randomly
+    when `epsilon` is given, or the `policy` passed, e.g. `UpperConfidenceBound` of
+    §2.7), tell the policy which action was selected (`Policy.record_action`), observe
+    the reward R, and move the estimate towards it,
 
         Q(S, A) ← Q(S, A) + α · [R − Q(S, A)],
 
     where α comes from `step_size`. There is no bootstrapping: the target is R. With
-    `SampleAverageStepSize` this is exactly the box on p. 32; with `ConstantStepSize` it
-    is the exponential recency-weighted average of §2.5.
+    `SampleAverageStepSize` (the default) and `epsilon` this is exactly the box on p. 32;
+    with `ConstantStepSize` it is the exponential recency-weighted average of §2.5.
+    The policy's probabilities for the state are then updated from the new estimates.
 
     The algorithm works with any environment that never terminates (a continuing task),
     such as `KArmedBandit`. The state is read from the environment, so a single-state
@@ -47,20 +52,28 @@ def simple_bandit(
     Args:
         environment: A never-terminating environment. It is reset at the start.
         num_steps: Number of steps (actions) to run.
-        epsilon: Exploration probability ε, in [0, 1].
+        epsilon: Exploration probability ε, in [0, 1], of the ε-greedy policy built by
+            the algorithm. Give either `epsilon` or `policy`, not both.
         step_size: Step-size schedule, keyed by ``(state, action)``. It is reset at the
-            start, so one instance can be reused across runs.
+            start, so one instance can be reused across runs. ``None`` (default) uses
+            `SampleAverageStepSize` (α = 1/n).
         initializer: How to set the initial estimates Q_1. ``None`` (default) sets them
             to 0, as in the book; use a constant of 5.0 for optimistic initial values (§2.6).
         metrics_collector: Optional collector for per-step metrics.
         show_progress: Whether to display a progress bar.
+        policy: The action-selection policy, e.g. ``UpperConfidenceBound(c=2)``. It is
+            initialised from the environment and the initial values at the start (which
+            resets its counts, if any), so one instance can be reused across runs. Give
+            either `epsilon` or `policy`, not both.
 
     Returns:
-        The learned action values and the final ε-greedy policy.
+        The learned action values and the final policy (the `policy` instance given, or
+        the ε-greedy policy built from `epsilon`).
 
     Raises:
-        ValueError: If `num_steps` is not positive, `epsilon` is not in [0, 1], or the
-            environment reaches a terminal state.
+        ValueError: If `num_steps` is not positive, both or neither of `epsilon` and
+            `policy` are given, `epsilon` is not in [0, 1], or the environment reaches a
+            terminal state.
 
     Examples:
         >>> collector = MetricsCollector(track=[MetricType.STEP_REWARD, MetricType.OPTIMAL_ACTION])
@@ -70,11 +83,23 @@ def simple_bandit(
         ... )
         >>> result.values.get_value((0, 3))   # estimate of arm 3
         >>> plot_metrics({"ε = 0.1": collector}, keys=[MetricType.STEP_REWARD])
+        >>> ucb = simple_bandit(KArmedBandit(seed=0), num_steps=1000,
+        ...                     policy=UpperConfidenceBound(c=2))   # sample averages
+        >>> ucb.policy.action_counts(0)   # N(a) of each arm
     """
     if num_steps <= 0:
         raise ValueError("num_steps must be a positive integer.")
-    if not 0 <= epsilon <= 1:
-        raise ValueError("epsilon must be in the range [0, 1].")
+    if epsilon is not None and policy is not None:
+        raise ValueError("Give exactly one of epsilon and policy, not both.")
+    if policy is None:
+        if epsilon is None:
+            raise ValueError("Give exactly one of epsilon and policy (neither was given).")
+        if not 0 <= epsilon <= 1:
+            raise ValueError("epsilon must be in the range [0, 1].")
+        policy = EpsilonGreedy(epsilon=epsilon)
+
+    if step_size is None:
+        step_size = SampleAverageStepSize()
 
     if initializer is None:
         initializer = Initializer(
@@ -89,10 +114,9 @@ def simple_bandit(
     values: ActionStateValues[StateT, ActionT] = ActionStateValues()
     values.init_from_environment(environment, initializer)
 
-    policy: EpsilonGreedy[StateT, ActionT] = EpsilonGreedy(epsilon=epsilon)
     policy.init_from_environment_and_values(environment, values)
 
-    for step in trange(num_steps, desc="Simple bandit", unit="step", disable=not show_progress):
+    for step in trange(num_steps, desc="Bandit", unit="step", disable=not show_progress):
         if environment.is_current_state_terminal():
             raise ValueError(
                 "simple_bandit only supports continuing (never-terminating) environments."
@@ -103,6 +127,7 @@ def simple_bandit(
 
         action = policy.select_action(state)
         step_result = environment.step(action)
+        policy.record_action(state, action)
 
         # NewEstimate ← OldEstimate + StepSize [Target − OldEstimate], with Target = R
         estimate = values.get_value((state, action))

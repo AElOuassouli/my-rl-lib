@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `UpperConfidenceBound` policy: Upper-Confidence-Bound action selection (Sutton & Barto, §2.7, eq. 2.10), with a degree of exploration `c`, untried actions treated as maximising, and per-state selection counts readable with `action_counts(state)`.
+- `Policy.record_action(state, action)`: a no-op hook that algorithms call after selecting an action, for policies that depend on selection counts.
+
+### Changed
+
+- `simple_bandit` takes a `policy` argument (for example `policy=UpperConfidenceBound(c=2)`), as an alternative to `epsilon`: exactly one of the two must be given. `epsilon` and `step_size` are now optional; without `step_size`, sample averages are used. Calls with `epsilon=` behave and seed exactly as before. The progress bar reads "Bandit".
+
 ## [0.2.0] - 2026-12-14
 
 ### Added
