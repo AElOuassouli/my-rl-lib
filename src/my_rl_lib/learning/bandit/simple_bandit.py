@@ -1,13 +1,10 @@
 """The simple bandit algorithm (Sutton & Barto, p. 32)."""
 
-from tqdm.auto import trange
-
-from my_rl_lib.environments.abstract import Environment
-from my_rl_lib.environments.info import OptimalActionInfo
+from my_rl_lib.environments.abstract import Environment, StepResult
+from my_rl_lib.learning.bandit._loop import run_bandit_steps
 from my_rl_lib.learning.result import LearningResult
 from my_rl_lib.learning.step_size import SampleAverageStepSize, StepSize
 from my_rl_lib.metrics.collector import MetricsCollector
-from my_rl_lib.metrics.metric_type import MetricType
 from my_rl_lib.policies.abstract import Policy
 from my_rl_lib.policies.epsilon_greedy import EpsilonGreedy
 from my_rl_lib.types import ActionT, StateT
@@ -118,15 +115,7 @@ def simple_bandit(
 
     policy.init_from_environment_and_values(environment, values)
 
-    for step in trange(num_steps, desc="Bandit", unit="step", disable=not show_progress):
-        if environment.is_current_state_terminal():
-            raise ValueError(
-                "simple_bandit only supports continuing (never-terminating) environments."
-            )
-        state = environment.current_state
-        if state is None:
-            raise ValueError("Environment state is None after reset/step.")
-
+    def bandit_step(state: StateT) -> StepResult[StateT]:
         action = policy.select_action(state)
         step_result = environment.step(action)
 
@@ -135,13 +124,16 @@ def simple_bandit(
         alpha = step_size.next((state, action))
         values.set_value((state, action), estimate + alpha * (step_result.reward - estimate))
         policy.update_probabilities_for_state(state, values)
+        return step_result
 
-        if metrics_collector is not None:
-            step_metrics = {MetricType.STEP_REWARD.value: step_result.reward}
-            if isinstance(step_result.info, OptimalActionInfo):
-                step_metrics[MetricType.OPTIMAL_ACTION.value] = float(
-                    step_result.info.optimal_action
-                )
-            metrics_collector.on_step(episode=0, step=step, **step_metrics)
+    run_bandit_steps(
+        environment,
+        num_steps,
+        bandit_step,
+        algorithm_name="simple_bandit",
+        progress_description="Bandit",
+        metrics_collector=metrics_collector,
+        show_progress=show_progress,
+    )
 
     return LearningResult(values=values, policy=policy)
