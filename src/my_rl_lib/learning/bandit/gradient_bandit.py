@@ -5,7 +5,7 @@ from tqdm.auto import trange
 from my_rl_lib.environments.abstract import Environment
 from my_rl_lib.environments.info import OptimalActionInfo
 from my_rl_lib.learning.result import GradientBanditResult
-from my_rl_lib.learning.step_size import SampleAverageStepSize, StepSize
+from my_rl_lib.learning.step_size import ConstantStepSize, SampleAverageStepSize, StepSize
 from my_rl_lib.metrics.collector import MetricsCollector
 from my_rl_lib.metrics.metric_type import MetricType
 from my_rl_lib.policies.softmax import Softmax
@@ -42,15 +42,26 @@ def gradient_bandit(
     one*. It is updated first, R̄ ← R̄ + β · (R − R̄), with β from `baseline_step_size`
     (sample averages, β = 1/n, by default), and the preferences are then updated with
     the new R̄. This follows the corrected edition of the book and ShangtongZhang's
-    reference reproduction (the 2018 printing says "not including"). With sample
+    reference reproduction (earlier printings say "not including"). With sample
     averages the first step has R − R̄ = 0, so it leaves H unchanged. With
     ``baseline=False``, R̄ stays 0.
 
-    The algorithm works with any never-terminating environment (a continuing task),
-    such as `KArmedBandit`. The state is read from the environment: preferences are
-    stored as H(s, a) and R̄ is kept per state, so a single-state bandit stores H(a) as
-    H(0, a). Figure 2.5 uses ``KArmedBandit(q_star_initial_mean=4.0)``, where the
-    baseline matters most, with α = 0.1 or 0.4, with and without the baseline.
+    **Effective step size**: since R_t − R̄_t = (1 − β_t) · (R_t − R̄_{t−1}), this update
+    equals the one with the baseline *excluding* R_t and a step α · (1 − β_t). With
+    `SampleAverageStepSize` the effective step is α · (1 − 1/t): 0 at t = 1, α/2 at
+    t = 2, and so on towards α. With a constant β, the α of an α sweep (Figure 2.6) is
+    effectively α · (1 − β), and R̄ keeps an initial bias towards 0 (§2.6). The
+    unbiasedness argument of §2.8 holds up to this scale, which is deterministic since
+    β_t depends only on the history. A constant β = 1 would make R − R̄ = 0 at every
+    step, so it is rejected.
+
+    The algorithm suits a single-state bandit, such as `KArmedBandit`, or an
+    associative-search (contextual) task whose states do not depend on the actions
+    (§2.9); the environment must never terminate (a continuing task). The state is read
+    from the environment: preferences are stored as H(s, a) and R̄ is kept per state,
+    so a single-state bandit stores H(a) as H(0, a). Figure 2.5 uses
+    ``KArmedBandit(q_star_initial_mean=4.0)``, where the baseline matters most, with
+    α = 0.1 or 0.4, with and without the baseline.
 
     When a `metrics_collector` is given, each step records ``MetricType.STEP_REWARD``
     and, if the environment reports `OptimalActionInfo`, ``MetricType.OPTIMAL_ACTION``
@@ -60,7 +71,8 @@ def gradient_bandit(
     run.
 
     Args:
-        environment: A never-terminating environment. It is reset at the start.
+        environment: A never-terminating environment (single-state, or with states that
+            do not depend on the actions). It is reset at the start.
         num_steps: Number of steps (actions) to run.
         alpha: Step size α > 0 of the preference update. A plain float rather than a
             `StepSize`, because the book also uses α > 1 (Figure 2.6).
@@ -78,7 +90,9 @@ def gradient_bandit(
 
     Raises:
         ValueError: If `num_steps` or `alpha` is not positive, `baseline_step_size` is
-            given with ``baseline=False``, or the environment reaches a terminal state.
+            given with ``baseline=False``, `baseline_step_size` is a `ConstantStepSize`
+            with β = 1 (the preferences would never change), or the environment reaches
+            a terminal state.
 
     Examples:
         >>> collector = MetricsCollector(track=[MetricType.OPTIMAL_ACTION])
@@ -96,6 +110,11 @@ def gradient_bandit(
         raise ValueError("alpha must be positive.")
     if baseline_step_size is not None and not baseline:
         raise ValueError("baseline_step_size cannot be given with baseline=False.")
+    if isinstance(baseline_step_size, ConstantStepSize) and baseline_step_size.alpha == 1:
+        raise ValueError(
+            "baseline_step_size cannot be a ConstantStepSize with alpha=1: R̄ would equal "
+            "each reward, so R − R̄ = 0 and the preferences would never change."
+        )
 
     if baseline and baseline_step_size is None:
         baseline_step_size = SampleAverageStepSize()
@@ -141,7 +160,7 @@ def gradient_bandit(
         average_rewards[state] = average_reward
 
         # Eq. 2.12: H(a) ← H(a) + α (R − R̄) (𝟙[a = A] − π_t(a)), for every action a
-        advantage = reward - average_reward
+        advantage = reward - average_reward  # a one-sample estimate of the advantage
         for other_action, probability in probabilities.items():
             indicator = 1.0 if other_action == action else 0.0
             preference = preferences.get_value((state, other_action))

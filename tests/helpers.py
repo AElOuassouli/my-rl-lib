@@ -80,3 +80,40 @@ class FixedRewardBandit(Environment[int, int]):
         self, values: Any, number_episodes: int, fps: int = 10, file_path: str | None = None
     ) -> None:
         pass
+
+
+class ScriptedStateBandit(FixedRewardBandit):
+    """A never-terminating contextual bandit whose states follow a fixed script.
+
+    The state sequence is `state_script` (the state at step t is ``state_script[t]``),
+    whatever the actions taken, as in the associative search of Sutton & Barto §2.9. Arm
+    ``a`` in state ``s`` always pays ``state_rewards[s][a]``. `rewards` is unused.
+    """
+
+    rewards: list[float] = Field(default_factory=list)
+    state_rewards: dict[int, list[float]]
+    state_script: list[int]
+    step_index: int = 0
+
+    def get_states(self) -> list[int]:
+        return sorted(self.state_rewards)
+
+    def get_actions_per_state(self) -> dict[int, list[int]]:
+        return {state: list(range(len(rewards))) for state, rewards in self.state_rewards.items()}
+
+    def reset(self) -> int:
+        self.step_index = 0
+        self.current_state = self.state_script[0]
+        return self.current_state
+
+    def get_current_possible_actions(self) -> list[int]:
+        assert self.current_state is not None
+        return list(range(len(self.state_rewards[self.current_state])))
+
+    def step(self, action: int) -> StepResult[int]:
+        assert self.current_state is not None
+        reward = self.state_rewards[self.current_state][action]
+        self.actions_taken.append(action)
+        self.step_index += 1
+        self.current_state = self.state_script[self.step_index % len(self.state_script)]
+        return StepResult(next_state=self.current_state, reward=reward)

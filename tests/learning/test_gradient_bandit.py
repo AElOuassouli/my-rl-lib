@@ -13,7 +13,7 @@ from my_rl_lib.learning.step_size import ConstantStepSize, SampleAverageStepSize
 from my_rl_lib.metrics import MetricsCollector, MetricType
 from my_rl_lib.policies.softmax import Softmax
 from my_rl_lib.values.action_state import ActionStateValues
-from tests.helpers import FixedRewardBandit
+from tests.helpers import FixedRewardBandit, ScriptedStateBandit
 
 # Hand computations involve a handful of float operations: 1e-12 absolute is far above
 # their rounding error and far below any difference an update mistake would make.
@@ -73,6 +73,27 @@ class TestReturnAndValidation:
                 baseline=False,
                 baseline_step_size=SampleAverageStepSize(),
             )
+
+    def test_constant_baseline_step_size_of_one_rejected(self):
+        # β = 1 makes R̄ = R at every step, so R − R̄ = 0 and H would never move.
+        with pytest.raises(ValueError, match="never change"):
+            gradient_bandit(
+                FixedRewardBandit(rewards=[1.0, 2.0]),
+                num_steps=5,
+                baseline_step_size=ConstantStepSize(alpha=1.0),
+                show_progress=False,
+            )
+
+    def test_constant_baseline_step_size_below_one_learns(self, monkeypatch):
+        # Effective step α(1 − β) = 0.1 · 0.1 > 0: the preferences move from step 1.
+        _script_actions(monkeypatch, [1, 0])
+        result = gradient_bandit(
+            FixedRewardBandit(rewards=[1.0, 2.0]),
+            num_steps=2,
+            baseline_step_size=ConstantStepSize(alpha=0.9),
+            show_progress=False,
+        )
+        assert max(abs(preference) for preference in _preferences(result)) > 1e-3
 
     def test_terminal_environment_rejected(self):
         with pytest.raises(ValueError, match="continuing"):
@@ -219,6 +240,81 @@ class TestUpdate:
         fresh = run(SampleAverageStepSize())
         assert second.baseline == fresh.baseline
         assert _preferences(second) == _preferences(fresh)
+
+    def test_sample_average_baseline_is_invariant_to_a_reward_shift(self, monkeypatch):
+        # Figure 2.5: adding c to every reward shifts R̄ by exactly c (β_1 = 1), so
+        # R − R̄ and the preferences are unchanged. Without the baseline they differ.
+        rewards, shift = [1.0, 2.0, 3.0], 10.0
+        actions = [0, 2, 1, 2, 2, 0, 1, 2]
+
+        def run(offset: float, baseline: bool) -> GradientBanditResult[int, int]:
+            _script_actions(monkeypatch, actions)
+            return gradient_bandit(
+                FixedRewardBandit(rewards=[reward + offset for reward in rewards]),
+                num_steps=len(actions),
+                alpha=0.4,
+                baseline=baseline,
+                show_progress=False,
+            )
+
+        original, shifted = run(0.0, True), run(shift, True)
+        # Rewards of order 10 over 8 steps: rounding stays far below 1e-9.
+        assert _preferences(shifted) == pytest.approx(_preferences(original), abs=1e-9)
+        assert shifted.baseline[0] == pytest.approx(original.baseline[0] + shift, abs=1e-9)
+        assert max(abs(preference) for preference in _preferences(original)) > 1e-3
+
+        unshifted_no_baseline, shifted_no_baseline = run(0.0, False), run(shift, False)
+        differences = [
+            abs(first - second)
+            for first, second in zip(
+                _preferences(unshifted_no_baseline), _preferences(shifted_no_baseline), strict=True
+            )
+        ]
+        assert max(differences) > 1e-1
+
+    def test_contextual_states_keep_separate_baselines_and_preferences(self, monkeypatch):
+        # Associative search (§2.9): the states follow a script, whatever the actions.
+        state_script = [0, 0, 1, 1, 0, 1, 1, 0]
+        actions = [0, 1, 1, 0, 1, 0, 1, 0]
+        state_rewards = {0: [1.0, 3.0], 1: [10.0, 20.0]}
+        snapshots: list[dict[int, dict[int, float]]] = []
+        original = Softmax.update_probabilities_for_state
+
+        def recording_update(self: Softmax[Any, Any], state: Any, values: Any) -> None:
+            snapshots.append({s: dict(row) for s, row in values.values.items()})
+            original(self, state, values)
+
+        monkeypatch.setattr(Softmax, "update_probabilities_for_state", recording_update)
+        _script_actions(monkeypatch, actions)
+        result = gradient_bandit(
+            ScriptedStateBandit(state_rewards=state_rewards, state_script=state_script),
+            num_steps=len(state_script),
+            show_progress=False,
+        )
+
+        for state in (0, 1):
+            received = [
+                state_rewards[state][action]
+                for action, step_state in zip(actions, state_script, strict=True)
+                if step_state == state
+            ]
+            # A handful of incremental-average steps: rounding far below 1e-12.
+            assert result.baseline[state] == pytest.approx(
+                sum(received) / len(received), abs=HAND_COMPUTATION_TOLERANCE
+            )
+
+        # One call per state at initialisation, then one per step.
+        step_snapshots = snapshots[2:]
+        assert len(step_snapshots) == len(state_script)
+        previous = snapshots[1]
+        for step_state, snapshot in zip(state_script, step_snapshots, strict=True):
+            other_state = 1 - step_state
+            # Untouched values are copied, not recomputed: they must be identical.
+            assert snapshot[other_state] == previous[other_state]
+            previous = snapshot
+        # Both states learned something, so the check above is not vacuous.
+        for state in (0, 1):
+            assert max(abs(preference) for preference in snapshots[-1][state].values()) > 1e-3
 
     def test_seeded_run_is_reproducible(self):
         def run() -> GradientBanditResult[int, int]:
