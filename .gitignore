@@ -230,3 +230,6 @@ animations/
 
 # Claude Code
 CLAUDE.md
+.claude/
+**/CLAUDE.md
+.private/
