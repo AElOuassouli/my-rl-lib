@@ -32,41 +32,22 @@ def get_single_updated_action_value(
     return next(iter(updated.items()))
 
 
-class FixedRewardBandit(Environment[int, int]):
-    """A never-terminating single-state bandit whose arm ``a`` always pays ``rewards[a]``.
+class _StubBandit(Environment[int, int]):
+    """Shared parts of the test bandits: never terminal (unless `terminal`), no rendering.
 
-    It reports no step information (no `OptimalActionInfo`), records the actions taken in
-    `actions_taken`, and is terminal from the start when `terminal` is True (to test that
-    continuing-only algorithms reject it).
+    It records the actions taken in `actions_taken`, and is terminal from the start when
+    `terminal` is True (to test that continuing-only algorithms reject it).
     """
 
     type: EnvironmentType = EnvironmentType.SIMULATOR
-    rewards: list[float]
     terminal: bool = False
     actions_taken: list[int] = Field(default_factory=list)
-
-    def get_states(self) -> list[int]:
-        return [0]
-
-    def get_actions_per_state(self) -> dict[int, list[int]]:
-        return {0: list(range(len(self.rewards)))}
 
     def get_terminal_states(self) -> list[int]:
         return []
 
-    def reset(self) -> int:
-        self.current_state = 0
-        return 0
-
-    def get_current_possible_actions(self) -> list[int]:
-        return list(range(len(self.rewards)))
-
     def is_current_state_terminal(self) -> bool:
         return self.terminal
-
-    def step(self, action: int) -> StepResult[int]:
-        self.actions_taken.append(action)
-        return StepResult(next_state=0, reward=self.rewards[action])
 
     def render(self, mode: RenderMode = RenderMode.HUMAN) -> None:
         pass
@@ -82,15 +63,43 @@ class FixedRewardBandit(Environment[int, int]):
         pass
 
 
-class ScriptedStateBandit(FixedRewardBandit):
-    """A never-terminating contextual bandit whose states follow a fixed script.
+class FixedRewardBandit(_StubBandit):
+    """A never-terminating single-state bandit whose arm ``a`` always pays ``rewards[a]``.
 
-    The state sequence is `state_script` (the state at step t is ``state_script[t]``),
-    whatever the actions taken, as in the associative search of Sutton & Barto §2.9. Arm
-    ``a`` in state ``s`` always pays ``state_rewards[s][a]``. `rewards` is unused.
+    It reports no step information (no `OptimalActionInfo`), records the actions taken in
+    `actions_taken`, and is terminal from the start when `terminal` is True (to test that
+    continuing-only algorithms reject it).
     """
 
-    rewards: list[float] = Field(default_factory=list)
+    rewards: list[float]
+
+    def get_states(self) -> list[int]:
+        return [0]
+
+    def get_actions_per_state(self) -> dict[int, list[int]]:
+        return {0: list(range(len(self.rewards)))}
+
+    def reset(self) -> int:
+        self.current_state = 0
+        return 0
+
+    def get_current_possible_actions(self) -> list[int]:
+        return list(range(len(self.rewards)))
+
+    def step(self, action: int) -> StepResult[int]:
+        self.actions_taken.append(action)
+        return StepResult(next_state=0, reward=self.rewards[action])
+
+
+class ScriptedStateBandit(_StubBandit):
+    """A never-terminating contextual bandit whose states follow a fixed script.
+
+    The state sequence is `state_script` (the state at step t is ``state_script[t]``,
+    cycling when the run is longer than the script), whatever the actions taken, as in
+    the associative search of Sutton & Barto §2.9. Arm ``a`` in state ``s`` always pays
+    ``state_rewards[s][a]``. `reset` restarts the script and clears `actions_taken`.
+    """
+
     state_rewards: dict[int, list[float]]
     state_script: list[int]
     step_index: int = 0
@@ -103,6 +112,7 @@ class ScriptedStateBandit(FixedRewardBandit):
 
     def reset(self) -> int:
         self.step_index = 0
+        self.actions_taken.clear()
         self.current_state = self.state_script[0]
         return self.current_state
 

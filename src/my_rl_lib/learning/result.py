@@ -7,6 +7,7 @@ from my_rl_lib.types import ActionT, StateT
 
 if TYPE_CHECKING:
     from my_rl_lib.policies.abstract import Policy
+    from my_rl_lib.policies.softmax import Softmax
     from my_rl_lib.values.action_state import ActionStateValues
 
 
@@ -33,7 +34,7 @@ class GradientBanditResult(Generic[StateT, ActionT]):
     """
 
     preferences: ActionStateValues[StateT, ActionT]
-    policy: Policy[StateT, ActionT]
+    policy: Softmax[StateT, ActionT]
     baseline: dict[StateT, float]
 
 

@@ -1,6 +1,6 @@
 """Soft-max (Boltzmann) action selection (Sutton & Barto, §2.8, equation 2.11)."""
 
-from math import exp
+from math import exp, isfinite
 from typing import Generic
 
 from pydantic import Field
@@ -28,6 +28,9 @@ class Softmax(Policy[StateT, ActionT], Generic[StateT, ActionT]):
     probabilities as 0 and 1). Equal values give equal probabilities, so no tie-breaking
     rule is needed. The policy keeps no selection state: `select_action` draws from the
     current probabilities. A state with no actions keeps an empty probability dict.
+    Values must be finite: a NaN or infinite value of a state raises a `ValueError`
+    when that state's probabilities are computed (a +inf value would otherwise turn
+    every probability into NaN).
 
     Attributes:
         temperature: The temperature τ > 0.
@@ -51,8 +54,8 @@ class Softmax(Policy[StateT, ActionT], Generic[StateT, ActionT]):
             values: The values V(s, a) (preferences or action values).
 
         Raises:
-            ValueError: If the probabilities have not been initialised or the state is
-                unknown.
+            ValueError: If the probabilities have not been initialised, the state is
+                unknown, or a value of the state is NaN or infinite.
         """
         if self.action_probabilities_per_state is None:
             raise ValueError("Action probabilities have not been initialized.")
@@ -65,6 +68,14 @@ class Softmax(Policy[StateT, ActionT], Generic[StateT, ActionT]):
             return
 
         state_values = {action: values.get_value((state, action)) for action in state_actions}
+        non_finite = {
+            action: value for action, value in state_values.items() if not isfinite(value)
+        }
+        if non_finite:
+            raise ValueError(
+                f"Softmax needs finite values, but state {state} has non-finite values "
+                f"{non_finite}."
+            )
         max_value = max(state_values.values())
         weights = {
             action: exp((value - max_value) / self.temperature)

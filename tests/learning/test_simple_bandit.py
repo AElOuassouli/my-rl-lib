@@ -23,6 +23,7 @@ from my_rl_lib.metrics import MetricsCollector, MetricType
 from my_rl_lib.policies.epsilon_greedy import EpsilonGreedy
 from my_rl_lib.policies.upper_confidence_bound import UpperConfidenceBound
 from my_rl_lib.values.initializer import Initializer, InitializerType
+from tests.helpers import ScriptedStateBandit
 
 
 class RecordingBandit(KArmedBandit):
@@ -191,6 +192,34 @@ class TestLearning:
             assert result.values.get_value((BANDIT_STATE, action)) == pytest.approx(
                 np.mean(rewards)
             )
+
+    def test_contextual_states_keep_separate_estimates_and_counts(self):
+        # Associative search (§2.9): the states follow a script, whatever the actions.
+        # ε = 1 draws uniformly, so with this seed every (state, action) pair is visited.
+        state_script = [0, 0, 1, 0, 1, 1, 1, 0, 0, 1, 0, 1, 1, 0, 0, 1]
+        state_rewards = {0: [1.0, 3.0], 1: [10.0, 20.0]}
+        random.seed(0)
+        bandit = ScriptedStateBandit(state_rewards=state_rewards, state_script=state_script)
+        step_size: SampleAverageStepSize[tuple[int, int]] = SampleAverageStepSize()
+        result = simple_bandit(
+            bandit,
+            num_steps=len(state_script),
+            epsilon=1.0,
+            step_size=step_size,
+            show_progress=False,
+        )
+
+        received: dict[tuple[int, int], list[float]] = defaultdict(list)
+        for step_state, action in zip(state_script, bandit.actions_taken, strict=True):
+            received[(step_state, action)].append(state_rewards[step_state][action])
+        assert set(received) == {(state, action) for state in (0, 1) for action in (0, 1)}
+        for key, rewards in received.items():
+            # A handful of incremental-average steps on exact rewards: rounding far below 1e-12.
+            assert result.values.get_value(key) == pytest.approx(
+                sum(rewards) / len(rewards), abs=1e-12
+            )
+            # Each (state, action) has its own count n: the next step size is 1/(n + 1).
+            assert step_size.next(key) == pytest.approx(1 / (len(rewards) + 1), abs=1e-15)
 
     def test_default_initializer_starts_at_zero(self):
         result = simple_bandit(

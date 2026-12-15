@@ -1,13 +1,10 @@
 """The gradient bandit algorithm (Sutton & Barto, §2.8)."""
 
-from tqdm.auto import trange
-
-from my_rl_lib.environments.abstract import Environment
-from my_rl_lib.environments.info import OptimalActionInfo
+from my_rl_lib.environments.abstract import Environment, StepResult
+from my_rl_lib.learning.bandit._loop import run_bandit_steps
 from my_rl_lib.learning.result import GradientBanditResult
 from my_rl_lib.learning.step_size import ConstantStepSize, SampleAverageStepSize, StepSize
 from my_rl_lib.metrics.collector import MetricsCollector
-from my_rl_lib.metrics.metric_type import MetricType
 from my_rl_lib.policies.softmax import Softmax
 from my_rl_lib.types import ActionT, StateT
 from my_rl_lib.values.action_state import ActionStateValues
@@ -137,15 +134,7 @@ def gradient_bandit(
 
     average_rewards: dict[StateT, float] = {state: 0.0 for state in environment.get_states()}
 
-    for step in trange(num_steps, desc="Gradient bandit", unit="step", disable=not show_progress):
-        if environment.is_current_state_terminal():
-            raise ValueError(
-                "gradient_bandit only supports continuing (never-terminating) environments."
-            )
-        state = environment.current_state
-        if state is None:
-            raise ValueError("Environment state is None after reset/step.")
-
+    def bandit_step(state: StateT) -> StepResult[StateT]:
         # π_t, copied before the update changes the policy's probabilities
         probabilities = dict(policy.get_actions_probabilities_given_state(state))
         action = policy.select_action(state)
@@ -169,13 +158,16 @@ def gradient_bandit(
                 preference + alpha * advantage * (indicator - probability),
             )
         policy.update_probabilities_for_state(state, preferences)
+        return step_result
 
-        if metrics_collector is not None:
-            step_metrics = {MetricType.STEP_REWARD.value: reward}
-            if isinstance(step_result.info, OptimalActionInfo):
-                step_metrics[MetricType.OPTIMAL_ACTION.value] = float(
-                    step_result.info.optimal_action
-                )
-            metrics_collector.on_step(episode=0, step=step, **step_metrics)
+    run_bandit_steps(
+        environment,
+        num_steps,
+        bandit_step,
+        algorithm_name="gradient_bandit",
+        progress_description="Gradient bandit",
+        metrics_collector=metrics_collector,
+        show_progress=show_progress,
+    )
 
     return GradientBanditResult(preferences=preferences, policy=policy, baseline=average_rewards)

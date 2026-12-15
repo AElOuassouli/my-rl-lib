@@ -6,6 +6,7 @@ from math import exp
 from typing import Any
 
 import pytest
+from pydantic import PrivateAttr
 
 from my_rl_lib import GradientBanditResult, gradient_bandit
 from my_rl_lib.environments.k_armed_bandit import BANDIT_STATE, KArmedBandit
@@ -50,6 +51,16 @@ class TestReturnAndValidation:
         assert isinstance(result.preferences, ActionStateValues)
         assert set(result.preferences.values[BANDIT_STATE]) == set(range(10))
         assert set(result.baseline) == {BANDIT_STATE}
+
+    def test_policy_field_is_typed_softmax(self) -> None:
+        # mypy runs on `src/` only, not on `tests/`: this test checks the runtime value only.
+        # The static type (GradientBanditResult.policy typed Softmax, not the abstract Policy)
+        # is covered by mypy on `src/`, where GradientBanditResult is declared.
+        result: GradientBanditResult[int, int] = gradient_bandit(
+            KArmedBandit(seed=0), num_steps=1, show_progress=False
+        )
+        temperature: float = result.policy.temperature
+        assert temperature == 1.0
 
     @pytest.mark.parametrize("num_steps", [0, -5])
     def test_invalid_num_steps(self, num_steps):
@@ -284,7 +295,18 @@ class TestUpdate:
             snapshots.append({s: dict(row) for s, row in values.values.items()})
             original(self, state, values)
 
+        initial_values: dict[int, dict[int, float]] = {}
+        original_init = Softmax.init_from_environment_and_values
+
+        def init_then_clear(self: Softmax[Any, Any], environment: Any, values: Any) -> None:
+            # Whatever calls the base class makes while initialising, keep only the
+            # per-step calls: the snapshots start empty after initialisation.
+            original_init(self, environment, values)
+            initial_values.update({s: dict(row) for s, row in values.values.items()})
+            snapshots.clear()
+
         monkeypatch.setattr(Softmax, "update_probabilities_for_state", recording_update)
+        monkeypatch.setattr(Softmax, "init_from_environment_and_values", init_then_clear)
         _script_actions(monkeypatch, actions)
         result = gradient_bandit(
             ScriptedStateBandit(state_rewards=state_rewards, state_script=state_script),
@@ -303,10 +325,10 @@ class TestUpdate:
                 sum(received) / len(received), abs=HAND_COMPUTATION_TOLERANCE
             )
 
-        # One call per state at initialisation, then one per step.
-        step_snapshots = snapshots[2:]
+        # The initialisation's calls were discarded, so exactly one call per step remains.
+        step_snapshots = snapshots
         assert len(step_snapshots) == len(state_script)
-        previous = snapshots[1]
+        previous = initial_values
         for step_state, snapshot in zip(state_script, step_snapshots, strict=True):
             other_state = 1 - step_state
             # Untouched values are copied, not recomputed: they must be identical.
@@ -377,3 +399,53 @@ class TestMetrics:
         # differences in the testbed draws while still requiring the book's gap.
         assert optimal_rates[True] > 0.75
         assert optimal_rates[True] - optimal_rates[False] > 0.3
+
+
+class _RewardRecordingBandit(KArmedBandit):
+    """A KArmedBandit that records every reward it pays."""
+
+    _rewards: list[float] = PrivateAttr(default_factory=list)
+
+    def step(self, action: int) -> Any:
+        step_result = super().step(action)
+        self._rewards.append(step_result.reward)
+        return step_result
+
+    @property
+    def rewards(self) -> list[float]:
+        return self._rewards
+
+
+class TestNonstationary:
+    def test_constant_baseline_step_tracks_recent_rewards_better_than_sample_average(self):
+        # "(2.5) if nonstationary": on a random-walk testbed a constant β < 1 weights the
+        # recent rewards, so the final R̄ is close to the mean of the last rewards, while
+        # the sample average R̄ still weighs the early rewards of a since-moved q*.
+        recent_steps = 20
+
+        def final_baseline_error(baseline_step_size: ConstantStepSize[int] | None) -> float:
+            random.seed(0)
+            bandit = _RewardRecordingBandit(
+                seed=0,
+                q_star_initial_standard_deviation=0.0,
+                reward_standard_deviation=0.1,
+                random_walk_standard_deviation=0.1,
+            )
+            result = gradient_bandit(
+                bandit,
+                num_steps=2000,
+                baseline_step_size=baseline_step_size,
+                show_progress=False,
+            )
+            recent_mean = sum(bandit.rewards[-recent_steps:]) / recent_steps
+            return abs(result.baseline[BANDIT_STATE] - recent_mean)
+
+        constant_error = final_baseline_error(ConstantStepSize(alpha=0.1))
+        sample_average_error = final_baseline_error(None)
+        # Each q*(a) drifts by about 0.1·√2000 ≈ 4.5 over the run, so the all-history mean
+        # lags the recent rewards by units (seed 0 gives ≈ 3.7; seeds 0-9 give 0.5 to 5.6).
+        # With β = 0.1, R̄ averages about the last 10 rewards (noise 0.1, drift 0.1 per
+        # step), so it stays within a few tenths of the last 20 (seed 0 gives ≈ 0.07;
+        # seeds 0-9 stay below 0.08).
+        assert constant_error < 0.25
+        assert sample_average_error > 1.0
