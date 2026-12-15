@@ -17,6 +17,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `simple_bandit` takes a `policy` argument (for example `policy=UpperConfidenceBound(c=2)`), as an alternative to `epsilon`: exactly one of the two must be given. `epsilon` and `step_size` are now optional; without `step_size`, sample averages are used. Calls with `epsilon=` behave and seed exactly as before. The progress bar reads "Bandit".
 - States with no actions: `Greedy`, `EpsilonGreedy` and `UpperConfidenceBound` keep an empty probability dict for them and skip them when updating probabilities (`Greedy` and `EpsilonGreedy` used to fail on such a state); the probability validation skips them too. `select_action` on such a state still raises `ValueError`.
 
+### Fixed
+
+- The `simple_bandit` docstring example reads `action_counts` from the (annotated) `UpperConfidenceBound` instance it passes as `policy=`, not from `result.policy` (typed `Policy`, so the example failed mypy strict).
+
 ## [0.2.0] - 2026-12-14
 
 ### Added

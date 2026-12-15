@@ -82,9 +82,10 @@ def simple_bandit(
         ... )
         >>> result.values.get_value((0, 3))   # estimate of arm 3
         >>> plot_metrics({"ε = 0.1": collector}, keys=[MetricType.STEP_REWARD])
+        >>> ucb_policy: UpperConfidenceBound[int, int] = UpperConfidenceBound(c=2)
         >>> ucb = simple_bandit(KArmedBandit(seed=0), num_steps=1000,
-        ...                     policy=UpperConfidenceBound(c=2))   # sample averages
-        >>> ucb.policy.action_counts(0)   # N(a) of each arm
+        ...                     policy=ucb_policy)   # sample averages
+        >>> ucb_policy.action_counts(0)   # N(a) of each arm
     """
     if num_steps <= 0:
         raise ValueError("num_steps must be a positive integer.")
