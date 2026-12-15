@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-15
+
 ### Added
 
 - `UpperConfidenceBound` policy: Upper-Confidence-Bound action selection (Sutton & Barto, §2.7, eq. 2.10), with a degree of exploration `c`, untried actions treated as maximising, and per-state selection counts readable with `action_counts(state)`. The policy counts N(s, a) itself in `select_action` (N_t(a) is the number of times a was selected), so it works under any algorithm that selects with `select_action` and then calls `update_probabilities_for_state`.
