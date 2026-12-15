@@ -9,6 +9,7 @@ import pytest
 from my_rl_lib.policies.abstract import Policy, validate_probabilities
 from my_rl_lib.policies.epsilon_greedy import EpsilonGreedy
 from my_rl_lib.policies.greedy import Greedy
+from my_rl_lib.policies.softmax import Softmax
 from my_rl_lib.policies.upper_confidence_bound import UpperConfidenceBound
 from my_rl_lib.values.action_state import ActionStateValues
 from my_rl_lib.values.initializer import Initializer, InitializerType
@@ -36,6 +37,7 @@ POLICY_FACTORIES = [
     pytest.param(Greedy, id="greedy"),
     pytest.param(lambda: EpsilonGreedy(epsilon=0.1), id="epsilon_greedy"),
     pytest.param(UpperConfidenceBound, id="upper_confidence_bound"),
+    pytest.param(Softmax, id="softmax"),
 ]
 
 
@@ -109,6 +111,7 @@ CONCRETE_POLICY_CLASSES = [
     pytest.param(Greedy, id="greedy"),
     pytest.param(EpsilonGreedy, id="epsilon_greedy"),
     pytest.param(UpperConfidenceBound, id="upper_confidence_bound"),
+    pytest.param(Softmax, id="softmax"),
 ]
 
 
@@ -162,6 +165,7 @@ class TestRecordKeyword:
         [
             pytest.param(Greedy, id="greedy"),
             pytest.param(lambda: EpsilonGreedy(epsilon=0.5), id="epsilon_greedy"),
+            pytest.param(Softmax, id="softmax"),
         ],
     )
     def test_stateless_policies_accept_and_ignore_record(self, make_policy):

@@ -19,6 +19,7 @@ from my_rl_lib.metrics.series import MetricSeries
 from my_rl_lib.policies.abstract import TieBreaking
 from my_rl_lib.policies.epsilon_greedy import EpsilonGreedy
 from my_rl_lib.policies.greedy import Greedy
+from my_rl_lib.policies.softmax import Softmax
 from my_rl_lib.policies.upper_confidence_bound import UpperConfidenceBound
 from my_rl_lib.values.action_state import ActionStateValues
 from my_rl_lib.values.initializer import Initializer, InitializerType
@@ -44,6 +45,7 @@ __all__ = [
     # Policies
     "EpsilonGreedy",
     "Greedy",
+    "Softmax",
     "UpperConfidenceBound",
     "TieBreaking",
     # Metrics and learning curves
