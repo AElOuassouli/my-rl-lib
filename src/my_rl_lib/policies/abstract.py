@@ -172,14 +172,27 @@ class Policy(BaseModel, ABC, Generic[StateT, ActionT]):
 
         return self.action_probabilities_per_state[state]
 
-    @abstractmethod
     @validate_probabilities()
     def update_probabilities(self, values: Values[StateT, ActionT]) -> None:
-        """Update probabilities for all states.
+        """Update probabilities for all states, then check that each state's sum to 1.
 
-        States with no actions keep an empty probability dict.
+        A template method: it calls `update_probabilities_for_state` on every state, so
+        subclasses implement only that method, and the check runs for every policy. States
+        with no actions keep an empty probability dict and are not checked. The
+        incremental `update_probabilities_for_state` is not checked.
+
+        Args:
+            values: The action values Q(s, a).
+
+        Raises:
+            ValueError: If the probabilities have not been initialised, or if a state's
+                probabilities do not sum to 1 (within `PROBABILITY_VALIDATION_TOLERANCE`).
         """
-        pass
+        if self.action_probabilities_per_state is None:
+            raise ValueError("Action probabilities have not been initialized.")
+
+        for state in self.action_probabilities_per_state:
+            self.update_probabilities_for_state(state, values)
 
     @abstractmethod
     def update_probabilities_for_state(

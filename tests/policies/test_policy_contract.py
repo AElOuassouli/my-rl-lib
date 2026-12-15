@@ -87,6 +87,75 @@ class TestValidateProbabilities:
             self._validated_call({0: {0: 0.3}, 1: {}})
 
 
+def _bad_probabilities_subclass(policy_class):
+    """A subclass of `policy_class` whose per-state update, when `corrupt`, leaves the
+    probabilities of a state summing to 0.5."""
+
+    class BadProbabilities(policy_class):
+        corrupt: bool = True
+
+        def update_probabilities_for_state(self, state, values):
+            super().update_probabilities_for_state(state, values)
+            state_actions = self.action_probabilities_per_state[state]
+            if not self.corrupt or not state_actions:
+                return
+            for action in state_actions:
+                state_actions[action] = 0.5 / len(state_actions)
+
+    return BadProbabilities
+
+
+CONCRETE_POLICY_CLASSES = [
+    pytest.param(Greedy, id="greedy"),
+    pytest.param(EpsilonGreedy, id="epsilon_greedy"),
+    pytest.param(UpperConfidenceBound, id="upper_confidence_bound"),
+]
+
+
+class TestConcretePoliciesValidateProbabilities:
+    @pytest.mark.parametrize("policy_class", CONCRETE_POLICY_CLASSES)
+    def test_invalid_probabilities_raise_on_init(self, policy_class):
+        env, values = _make_env_and_values({STATE: [0, 1]})
+        policy = _bad_probabilities_subclass(policy_class)()
+        with pytest.raises(ValueError, match="Sum of action probabilities for state 0 is 0.5"):
+            policy.init_from_environment_and_values(env, values)
+
+    @pytest.mark.parametrize("policy_class", CONCRETE_POLICY_CLASSES)
+    def test_invalid_probabilities_raise_on_update(self, policy_class):
+        env, values = _make_env_and_values({STATE: [0, 1]})
+        policy = _bad_probabilities_subclass(policy_class)(corrupt=False)
+        policy.init_from_environment_and_values(env, values)
+        policy.update_probabilities(values)  # valid table: no error
+
+        policy.corrupt = True
+        with pytest.raises(ValueError, match="Sum of action probabilities for state 0"):
+            policy.update_probabilities(values)
+
+    @pytest.mark.parametrize("policy_class", CONCRETE_POLICY_CLASSES)
+    def test_empty_state_is_skipped(self, policy_class):
+        env, values = _make_env_and_values({STATE: [0, 1], EMPTY_STATE: []})
+        policy = policy_class()
+        policy.init_from_environment_and_values(env, values)
+        policy.update_probabilities(values)
+        assert policy.action_probabilities_per_state is not None
+        assert policy.action_probabilities_per_state[EMPTY_STATE] == {}
+
+    @pytest.mark.parametrize("policy_class", CONCRETE_POLICY_CLASSES)
+    def test_other_states_are_still_checked_beside_an_empty_one(self, policy_class):
+        env, values = _make_env_and_values({STATE: [0, 1], EMPTY_STATE: []})
+        policy = _bad_probabilities_subclass(policy_class)()
+        with pytest.raises(ValueError, match="Sum of action probabilities for state 0"):
+            policy.init_from_environment_and_values(env, values)
+
+    @pytest.mark.parametrize("policy_class", CONCRETE_POLICY_CLASSES)
+    def test_incremental_update_is_not_validated(self, policy_class):
+        env, values = _make_env_and_values({STATE: [0, 1]})
+        policy = _bad_probabilities_subclass(policy_class)()
+        policy.action_probabilities_per_state = {STATE: {0: 0.0, 1: 0.0}}
+        policy.update_probabilities_for_state(STATE, values)
+        assert sum(policy.action_probabilities_per_state[STATE].values()) == pytest.approx(0.5)
+
+
 class TestRecordKeyword:
     @pytest.mark.parametrize(
         "make_policy",

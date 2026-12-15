@@ -23,23 +23,6 @@ class Greedy(Policy[StateT, ActionT], Generic[StateT, ActionT]):
 
     tie_breaking: TieBreaking = TieBreaking.RANDOM
 
-    def update_probabilities(self, values: Values[StateT, ActionT]) -> None:
-        """Update action probabilities for all states using greedy strategy.
-
-        States with no actions keep an empty probability dict.
-
-        Args:
-            values: The action values Q(s, a).
-
-        Raises:
-            ValueError: If the probabilities have not been initialised.
-        """
-        if self.action_probabilities_per_state is None:
-            raise ValueError("Action probabilities have not been initialized.")
-
-        for state in self.action_probabilities_per_state.keys():
-            self.update_probabilities_for_state(state, values)
-
     def update_probabilities_for_state(
         self, state: StateT, values: Values[StateT, ActionT]
     ) -> None:
