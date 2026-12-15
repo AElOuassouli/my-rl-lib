@@ -19,6 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `simple_bandit` takes a `policy` argument (for example `policy=UpperConfidenceBound(c=2)`), as an alternative to `epsilon`: exactly one of the two must be given. `epsilon` and `step_size` are now optional; without `step_size`, sample averages are used. Calls with `epsilon=` behave and seed exactly as before. The progress bar reads "Bandit".
 - Internal refactor, no API change: `simple_bandit` and `gradient_bandit` run through a shared private step loop (`my_rl_lib.learning.bandit._loop.run_bandit_steps`), which owns the continuing-task guards, the progress bar and the per-step metrics; each algorithm keeps its action selection and update rule in its own function. Signatures, metric keys, error messages, progress-bar labels and the order of random draws are unchanged.
+- `simple_bandit` docs: scope stated as single-state or associative-search tasks (§2.9).
 - States with no actions: `Greedy`, `EpsilonGreedy` and `UpperConfidenceBound` keep an empty probability dict for them and skip them when updating probabilities (`Greedy` and `EpsilonGreedy` used to fail on such a state); the probability validation skips them too. `select_action` on such a state still raises `ValueError`.
 
 ### Fixed

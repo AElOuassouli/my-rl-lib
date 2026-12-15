@@ -1,5 +1,6 @@
 """Unit tests for the Softmax policy (Sutton & Barto, §2.8, eq. 2.11)."""
 
+import random
 from math import e, exp, isfinite
 from unittest.mock import MagicMock
 
@@ -90,6 +91,28 @@ class TestProbabilities:
         )
 
 
+class TestTemperatureLimits:
+    """The limits of `Softmax`'s docstring, on fixed values 1, 2 and 1.5 (gap Δ ≤ 1)."""
+
+    VALUES = {0: 1.0, 1: 2.0, 2: 1.5}
+
+    def test_low_temperature_is_almost_greedy(self):
+        # τ = 1e-3: each non-greedy action gets at most exp(−0.5/τ) = exp(−500) ≈ 1e-217 of
+        # the greedy one, so the greedy mass is 1 up to rounding; 1e-12 bounds both.
+        probabilities = _probabilities_for(self.VALUES, temperature=1e-3)
+        assert probabilities[1] == pytest.approx(1.0, abs=1e-12)
+        assert probabilities[0] < 1e-12
+        assert probabilities[2] < 1e-12
+
+    def test_high_temperature_is_almost_uniform(self):
+        # τ = 1e3: the weights exp(V/τ) differ by a factor at most exp(Δ/τ) = exp(1e-3), so
+        # every probability is within about Δ/(n·τ) = 1/3000 ≈ 3.3e-4 of 1/n; 1e-3 bounds it.
+        probabilities = _probabilities_for(self.VALUES, temperature=1e3)
+        assert probabilities == pytest.approx({a: 1 / 3 for a in range(3)}, abs=1e-3)
+        # Still ordered as the values: the limit is approached, not reached.
+        assert probabilities[1] > probabilities[2] > probabilities[0]
+
+
 class TestEdgeCases:
     def test_state_without_actions_keeps_empty_dict(self):
         env, values = _make_env_and_values(
@@ -148,3 +171,25 @@ class TestSimpleBandit:
             KArmedBandit(seed=0), num_steps=200, policy=policy, show_progress=False
         )
         assert result.policy is policy
+
+    @pytest.mark.parametrize("temperature", [0.5, 1.0, 4.0])
+    def test_final_probabilities_are_softmax_of_learned_values(self, temperature):
+        # Boltzmann exploration over Q: after the run, π(· | s) is the soft-max of the
+        # final Q(s, ·) at τ, computed here independently with `math.exp`.
+        random.seed(0)
+        policy: Softmax[int, int] = Softmax(temperature=temperature)
+        result = simple_bandit(
+            KArmedBandit(seed=0), num_steps=200, policy=policy, show_progress=False
+        )
+        assert result.values.values is not None
+        for state, state_values in result.values.values.items():
+            weights = {action: exp(value / temperature) for action, value in state_values.items()}
+            total = sum(weights.values())
+            expected = {action: weight / total for action, weight in weights.items()}
+            # Q stays of order 1 on the testbed, so the stable (max-subtracted) form and
+            # this direct one differ by a few ulps: 1e-12 is far above that.
+            assert policy.get_actions_probabilities_given_state(state) == pytest.approx(
+                expected, abs=TOLERANCE
+            )
+        # Learning happened, so the check is not on uniform probabilities only.
+        assert max(abs(value) for value in result.values.values[0].values()) > 0.1
