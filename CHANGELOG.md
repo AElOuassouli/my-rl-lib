@@ -20,7 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - The probability validation (each state's action probabilities sum to 1) now runs on every concrete policy. `Policy.update_probabilities` is a template method that calls `update_probabilities_for_state` on each state and then validates, so `Greedy`, `EpsilonGreedy`, `UpperConfidenceBound` and any new policy implement only `update_probabilities_for_state`; before, only the abstract method was decorated and the check never ran. The incremental `update_probabilities_for_state` is not validated.
-- The `simple_bandit` docstring example reads `action_counts` from the (annotated) `UpperConfidenceBound` instance it passes as `policy=`, not from `result.policy` (typed `Policy`, so the example failed mypy strict).
+- The `simple_bandit` docstring example reads `action_counts` from the (annotated) `UpperConfidenceBound` instance it passes as `policy=`, not from `result.policy` (typed `Policy`, so the example failed mypy strict). Likewise, the docstring examples of `Greedy`, `EpsilonGreedy` and `UpperConfidenceBound` annotate their policy variables (for example `policy: Greedy[int, int] = Greedy()`), so they pass mypy strict too.
 
 ## [0.2.0] - 2026-12-14
 

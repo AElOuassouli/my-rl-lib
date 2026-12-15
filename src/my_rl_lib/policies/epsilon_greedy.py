@@ -19,8 +19,10 @@ class EpsilonGreedy(Policy[StateT, ActionT], Generic[StateT, ActionT]):
             maximal action gets all of it.
 
     Examples:
-        >>> policy = EpsilonGreedy(epsilon=0.1)
-        >>> legacy_policy = EpsilonGreedy(epsilon=0.1, tie_breaking=TieBreaking.FIRST)
+        >>> policy: EpsilonGreedy[int, int] = EpsilonGreedy(epsilon=0.1)
+        >>> legacy_policy: EpsilonGreedy[int, int] = EpsilonGreedy(
+        ...     epsilon=0.1, tie_breaking=TieBreaking.FIRST
+        ... )
     """
 
     # specific to epsilon-greedy

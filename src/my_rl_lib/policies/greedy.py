@@ -17,8 +17,8 @@ class Greedy(Policy[StateT, ActionT], Generic[StateT, ActionT]):
             with `TieBreaking.FIRST` the first maximal action gets probability 1.
 
     Examples:
-        >>> policy = Greedy()  # ties broken randomly
-        >>> legacy_policy = Greedy(tie_breaking=TieBreaking.FIRST)
+        >>> policy: Greedy[int, int] = Greedy()  # ties broken randomly
+        >>> legacy_policy: Greedy[int, int] = Greedy(tie_breaking=TieBreaking.FIRST)
     """
 
     tie_breaking: TieBreaking = TieBreaking.RANDOM

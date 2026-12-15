@@ -49,7 +49,7 @@ class UpperConfidenceBound(Policy[StateT, ActionT], Generic[StateT, ActionT]):
         tie_breaking: How maximising actions share the probability.
 
     Examples:
-        >>> policy = UpperConfidenceBound(c=2)
+        >>> policy: UpperConfidenceBound[int, int] = UpperConfidenceBound(c=2)
         >>> result = simple_bandit(KArmedBandit(seed=0), num_steps=1000, policy=policy)
         >>> policy.action_counts(0)   # N(a) of each arm after the run
     """
