@@ -21,6 +21,7 @@ from my_rl_lib.learning.result import LearningResult
 from my_rl_lib.learning.step_size import ConstantStepSize, SampleAverageStepSize
 from my_rl_lib.metrics import MetricsCollector, MetricType
 from my_rl_lib.policies.epsilon_greedy import EpsilonGreedy
+from my_rl_lib.policies.upper_confidence_bound import UpperConfidenceBound
 from my_rl_lib.values.initializer import Initializer, InitializerType
 
 
@@ -291,3 +292,78 @@ class TestMetrics:
         assert rewards.mean_over_last(100) > 1.0
         optimal = collector.get_series(MetricType.OPTIMAL_ACTION)
         assert optimal.mean_over_last(100) > 0.6
+
+
+class TestPolicyArgument:
+    def test_ucb_tries_every_arm_first(self):
+        # §2.7: untried arms are maximising, so the first k actions are a permutation.
+        random.seed(0)
+        bandit = RecordingBandit(seed=0, k=10)
+        simple_bandit(bandit, num_steps=10, policy=UpperConfidenceBound(), show_progress=False)
+        assert sorted(action for action, _ in bandit.history) == list(range(10))
+
+    def test_returns_the_given_policy_with_counts_of_the_pulls(self):
+        random.seed(0)
+        bandit = RecordingBandit(seed=0, k=10)
+        policy: UpperConfidenceBound[int, int] = UpperConfidenceBound(c=2)
+        result = simple_bandit(bandit, num_steps=300, policy=policy, show_progress=False)
+        assert result.policy is policy
+        counts = policy.action_counts(BANDIT_STATE)
+        assert sum(counts.values()) == 300
+        pulls = Counter(action for action, _ in bandit.history)
+        assert counts == {action: pulls[action] for action in range(10)}
+
+    def test_done_when_call(self):
+        policy: UpperConfidenceBound[int, int] = UpperConfidenceBound(c=2)
+        result = simple_bandit(
+            KArmedBandit(seed=0), num_steps=1000, policy=policy, show_progress=False
+        )
+        assert result.policy is policy
+        assert sum(policy.action_counts(BANDIT_STATE).values()) == 1000
+
+    def test_reused_policy_restarts_from_zero(self):
+        policy: UpperConfidenceBound[int, int] = UpperConfidenceBound()
+        simple_bandit(KArmedBandit(seed=0), num_steps=50, policy=policy, show_progress=False)
+        random.seed(1)
+        bandit = RecordingBandit(seed=1, k=10)
+        simple_bandit(bandit, num_steps=30, policy=policy, show_progress=False)
+        assert sum(policy.action_counts(BANDIT_STATE).values()) == 30
+        assert sorted(action for action, _ in bandit.history[:10]) == list(range(10))
+
+    def test_both_epsilon_and_policy_rejected(self):
+        with pytest.raises(ValueError, match="not both"):
+            simple_bandit(KArmedBandit(), num_steps=10, epsilon=0.1, policy=UpperConfidenceBound())
+
+    def test_neither_epsilon_nor_policy_rejected(self):
+        with pytest.raises(ValueError, match="neither"):
+            simple_bandit(KArmedBandit(), num_steps=10)
+
+    def test_omitted_step_size_gives_sample_averages(self):
+        random.seed(0)
+        bandit = RecordingBandit(seed=0, k=4)
+        result = simple_bandit(
+            bandit, num_steps=200, policy=UpperConfidenceBound(), show_progress=False
+        )
+        rewards_per_arm: dict[int, list[float]] = defaultdict(list)
+        for action, reward in bandit.history:
+            rewards_per_arm[action].append(reward)
+        assert set(rewards_per_arm) == set(range(4))
+        for action, rewards in rewards_per_arm.items():
+            assert result.values.get_value((BANDIT_STATE, action)) == pytest.approx(
+                np.mean(rewards)
+            )
+
+    def test_epsilon_greedy_policy_matches_epsilon_argument(self):
+        def run(**selection: Any) -> list[tuple[int, float]]:
+            random.seed(3)
+            bandit = RecordingBandit(seed=3)
+            simple_bandit(
+                bandit,
+                num_steps=200,
+                step_size=SampleAverageStepSize(),
+                show_progress=False,
+                **selection,
+            )
+            return bandit.history
+
+        assert run(policy=EpsilonGreedy(epsilon=0.1)) == run(epsilon=0.1)

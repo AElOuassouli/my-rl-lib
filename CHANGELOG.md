@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `UpperConfidenceBound` policy: Upper-Confidence-Bound action selection (Sutton & Barto, §2.7, eq. 2.10), with a degree of exploration `c`, untried actions treated as maximising, and per-state selection counts readable with `action_counts(state)`. The policy counts N(s, a) itself in `select_action` (N_t(a) is the number of times a was selected), so it works under any algorithm that selects with `select_action` and then calls `update_probabilities_for_state`.
+- A keyword-only `record` flag on `Policy.select_action(state, *, record=True)`: with `record=False` the action is drawn without changing the policy (for evaluation or look-ahead draws). `Greedy` and `EpsilonGreedy` accept and ignore it.
+
+### Changed
+
+- `simple_bandit` takes a `policy` argument (for example `policy=UpperConfidenceBound(c=2)`), as an alternative to `epsilon`: exactly one of the two must be given. `epsilon` and `step_size` are now optional; without `step_size`, sample averages are used. Calls with `epsilon=` behave and seed exactly as before. The progress bar reads "Bandit".
+- States with no actions: `Greedy`, `EpsilonGreedy` and `UpperConfidenceBound` keep an empty probability dict for them and skip them when updating probabilities (`Greedy` and `EpsilonGreedy` used to fail on such a state); the probability validation skips them too. `select_action` on such a state still raises `ValueError`.
+
 ## [0.2.0] - 2026-12-14
 
 ### Added
