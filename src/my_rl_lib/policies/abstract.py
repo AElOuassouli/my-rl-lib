@@ -98,7 +98,18 @@ def validate_probabilities(
 
 
 class Policy(BaseModel, ABC, Generic[StateT, ActionT]):
-    """Abstract base class for policies in reinforcement learning."""
+    """Abstract base class for policies in reinforcement learning.
+
+    A policy keeps π(a | s) for every state in `action_probabilities_per_state`. A
+    concrete policy implements only `update_probabilities_for_state`: the template method
+    `update_probabilities` calls it on every state and then checks that each state's
+    probabilities sum to 1. A policy that learns from its own choices (such as
+    `UpperConfidenceBound`) also overrides `select_action` to record the drawn action.
+
+    Attributes:
+        action_probabilities_per_state: π(a | s) per state, or None before
+            `init_from_environment_and_values`. States with no actions map to an empty dict.
+    """
 
     action_probabilities_per_state: dict[StateT, dict[ActionT, float]] | None = None
 
