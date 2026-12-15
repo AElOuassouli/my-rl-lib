@@ -38,9 +38,10 @@ def simple_bandit(
     with `ConstantStepSize` it is the exponential recency-weighted average of §2.5.
     The policy's probabilities for the state are then updated from the new estimates.
 
-    The algorithm works with any environment that never terminates (a continuing task),
-    such as `KArmedBandit`. The state is read from the environment, so a single-state
-    bandit stores Q(a) as Q(0, a).
+    The algorithm suits a single-state bandit, such as `KArmedBandit`, or an
+    associative-search (contextual) task whose states do not depend on the actions
+    (§2.9); the environment must never terminate (a continuing task). The state is read
+    from the environment, so a single-state bandit stores Q(a) as Q(0, a).
 
     When a `metrics_collector` is given, each step records ``MetricType.STEP_REWARD``
     and, if the environment reports `OptimalActionInfo`, ``MetricType.OPTIMAL_ACTION``
@@ -49,7 +50,8 @@ def simple_bandit(
     each run.
 
     Args:
-        environment: A never-terminating environment. It is reset at the start.
+        environment: A never-terminating environment (single-state, or with states that
+            do not depend on the actions). It is reset at the start.
         num_steps: Number of steps (actions) to run.
         epsilon: Exploration probability ε, in [0, 1], of the ε-greedy policy built by
             the algorithm. Give either `epsilon` or `policy`, not both.
