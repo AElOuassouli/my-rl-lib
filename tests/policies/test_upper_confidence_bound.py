@@ -1,12 +1,13 @@
 """Unit tests for the UpperConfidenceBound policy (Sutton & Barto, §2.7, eq. 2.10)."""
 
 from math import log, sqrt
+from random import seed
 from unittest.mock import MagicMock
 
 import pytest
 from pydantic import ValidationError
 
-from my_rl_lib.policies.abstract import Policy, TieBreaking
+from my_rl_lib.policies.abstract import TieBreaking
 from my_rl_lib.policies.greedy import Greedy
 from my_rl_lib.policies.upper_confidence_bound import UpperConfidenceBound
 from my_rl_lib.values.action_state import ActionStateValues
@@ -32,9 +33,19 @@ def _make_env_and_values(number_of_actions: int = 2, q_values: dict[int, float] 
 
 
 def _record(policy: UpperConfidenceBound, counts: dict[int, int]) -> None:
+    """Select each action `count` times through `select_action`.
+
+    The probabilities are forced to put all mass on the wanted action before each draw,
+    so the draw is deterministic; callers refresh them with
+    `update_probabilities_for_state` afterwards.
+    """
+    assert policy.action_probabilities_per_state is not None
+    state_probabilities = policy.action_probabilities_per_state[STATE]
     for action, count in counts.items():
+        for other_action in state_probabilities:
+            state_probabilities[other_action] = 1.0 if other_action == action else 0.0
         for _ in range(count):
-            policy.record_action(STATE, action)
+            assert policy.select_action(STATE) == action
 
 
 def _probabilities(policy: UpperConfidenceBound) -> dict[int, float]:
@@ -140,12 +151,50 @@ class TestScores:
 
 
 class TestCounts:
-    def test_record_action_increments_counts(self):
+    def test_select_action_increments_counts(self):
         env, values = _make_env_and_values(number_of_actions=3)
         policy = UpperConfidenceBound()
         policy.init_from_environment_and_values(env, values)
         _record(policy, {0: 2, 2: 1})
         assert policy.action_counts(STATE) == {0: 2, 1: 0, 2: 1}
+
+    def test_each_select_action_adds_exactly_one(self):
+        seed(3)
+        env, values = _make_env_and_values(number_of_actions=3)
+        policy = UpperConfidenceBound()
+        policy.init_from_environment_and_values(env, values)
+        for _ in range(7):
+            counts_before = policy.action_counts(STATE)
+            action = policy.select_action(STATE)
+            expected = dict(counts_before)
+            expected[action] += 1
+            assert policy.action_counts(STATE) == expected
+
+    def test_select_action_without_record_leaves_counts_unchanged(self):
+        seed(4)
+        env, values = _make_env_and_values(number_of_actions=3)
+        policy = UpperConfidenceBound()
+        policy.init_from_environment_and_values(env, values)
+        _record(policy, {0: 1})
+        policy.update_probabilities_for_state(STATE, values)
+        before_counts = policy.action_counts(STATE)
+        before_probabilities = dict(_probabilities(policy))
+        drawn = {policy.select_action(STATE, record=False) for _ in range(50)}
+        assert drawn <= {1, 2}
+        assert policy.action_counts(STATE) == before_counts
+        assert _probabilities(policy) == before_probabilities
+
+    def test_record_flag_makes_no_random_draw(self):
+        env, values = _make_env_and_values(number_of_actions=4)
+        recorded = UpperConfidenceBound()
+        not_recorded = UpperConfidenceBound()
+        recorded.init_from_environment_and_values(env, values)
+        not_recorded.init_from_environment_and_values(env, values)
+        seed(5)
+        first = [recorded.select_action(STATE) for _ in range(20)]
+        seed(5)
+        second = [not_recorded.select_action(STATE, record=False) for _ in range(20)]
+        assert first == second
 
     def test_action_counts_returns_a_copy(self):
         env, values = _make_env_and_values()
@@ -191,11 +240,29 @@ class TestCounts:
             policy.update_probabilities_for_state(7, values)
 
 
-class TestBasePolicyRecordAction:
-    def test_default_record_action_is_a_no_op(self):
-        env, values = _make_env_and_values(q_values={0: 1.0})
-        policy: Policy[int, int] = Greedy()
+class TestPlainLoop:
+    def test_tries_every_arm_once_then_follows_equation_2_10(self):
+        # A plain loop, without simple_bandit: select, update values, refresh.
+        # Deterministic rewards per arm and sample averages make Q exact.
+        seed(6)
+        rewards = {0: 0.2, 1: 1.0, 2: 0.5}
+        c = 0.5
+        env, values = _make_env_and_values(number_of_actions=3)
+        policy = UpperConfidenceBound(c=c, tie_breaking=TieBreaking.FIRST)
         policy.init_from_environment_and_values(env, values)
-        before = dict(policy.get_actions_probabilities_given_state(STATE))
-        policy.record_action(STATE, 1)
-        assert policy.get_actions_probabilities_given_state(STATE) == before
+
+        selected = []
+        for _ in range(30):
+            counts_before = policy.action_counts(STATE)
+            action = policy.select_action(STATE)
+            selected.append(action)
+            if all(count > 0 for count in counts_before.values()):
+                # Independent oracle: eq. 2.10 computed here from the counts before the step.
+                t = sum(counts_before.values()) + 1
+                scores = {a: rewards[a] + c * sqrt(log(t) / counts_before[a]) for a in rewards}
+                assert action == max(scores, key=lambda a: scores[a])
+            values.set_value((STATE, action), rewards[action])
+            policy.update_probabilities_for_state(STATE, values)
+
+        assert sorted(selected[:3]) == [0, 1, 2]
+        assert sum(policy.action_counts(STATE).values()) == 30

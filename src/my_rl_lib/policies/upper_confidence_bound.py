@@ -23,9 +23,9 @@ class UpperConfidenceBound(Policy[StateT, ActionT], Generic[StateT, ActionT]):
     where N_t(a) is the number of times action a has been selected before step t.
     Conventions, per state s:
 
-    - N(s, a) counts the calls to `record_action(s, a)` since the last
-      `init_from_environment_and_values`, which resets every count to 0 (so one instance
-      can be reused across runs).
+    - N(s, a) counts the calls to `select_action(s)` with ``record=True`` (the default)
+      that returned a, since the last `init_from_environment_and_values`, which resets
+      every count to 0 (so one instance can be reused across runs).
     - t = Σ_a N(s, a) + 1 is the 1-based index of the step about to be taken. For a
       single-state bandit it is the book's t (and the reference reproduction's
       ``log(time + 1)``).
@@ -39,9 +39,10 @@ class UpperConfidenceBound(Policy[StateT, ActionT], Generic[StateT, ActionT]):
 
     With c = 0, each action is selected once, then the policy is greedy.
 
-    Only algorithms that call `record_action` update the counts; today this is
-    `simple_bandit`. With other algorithms the counts stay 0 and the policy selects
-    uniformly among all actions.
+    The policy counts its own selections, so it works under any algorithm that selects
+    with `select_action` and then refreshes the probabilities with
+    `update_probabilities_for_state`. Draws with ``record=False`` are not counted.
+    A state with no actions keeps an empty probability dict.
 
     Attributes:
         c: Degree of exploration c ≥ 0 (the confidence level of eq. 2.10).
@@ -75,15 +76,30 @@ class UpperConfidenceBound(Policy[StateT, ActionT], Generic[StateT, ActionT]):
         }
         super().init_from_environment_and_values(environment, values)
 
-    def record_action(self, state: StateT, action: ActionT) -> None:
-        """Count one more selection of `action` in `state`: N(s, a) ← N(s, a) + 1.
+    def select_action(self, state: StateT, *, record: bool = True) -> ActionT:
+        """Draw an action from the current probabilities, then count it if `record`.
+
+        Counting, N(s, a) ← N(s, a) + 1, makes no random draw. The probabilities are not
+        refreshed here: call `update_probabilities_for_state` after updating the values.
 
         Args:
-            state: The state in which the action was selected.
-            action: The selected action.
+            state: The state in which to select an action.
+            record: Whether to count the selection. When False, the action is drawn
+                without changing any state of the policy (for evaluation or look-ahead
+                draws).
+
+        Returns:
+            The selected action.
+
+        Raises:
+            ValueError: If the probabilities have not been initialised, the state is
+                unknown, or the state has no actions.
         """
-        state_counts = self._action_counts.setdefault(state, {})
-        state_counts[action] = state_counts.get(action, 0) + 1
+        action = super().select_action(state, record=record)
+        if record:
+            state_counts = self._action_counts.setdefault(state, {})
+            state_counts[action] = state_counts.get(action, 0) + 1
+        return action
 
     def action_counts(self, state: StateT) -> dict[ActionT, int]:
         """Return a copy of the counts N(s, a) of a state.
@@ -99,6 +115,8 @@ class UpperConfidenceBound(Policy[StateT, ActionT], Generic[StateT, ActionT]):
 
     def update_probabilities(self, values: Values[StateT, ActionT]) -> None:
         """Update action probabilities for all states using UCB scores.
+
+        States with no actions keep an empty probability dict.
 
         Args:
             values: The action values Q(s, a).
@@ -116,6 +134,8 @@ class UpperConfidenceBound(Policy[StateT, ActionT], Generic[StateT, ActionT]):
         self, state: StateT, values: Values[StateT, ActionT]
     ) -> None:
         """Update action probabilities for a single state using UCB scores.
+
+        A state with no actions is skipped: its probability dict stays empty.
 
         Args:
             state: The state to update.

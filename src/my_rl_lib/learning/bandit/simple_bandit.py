@@ -29,8 +29,7 @@ def simple_bandit(
 
     At each step: select an action with the policy (ε-greedy with ties broken randomly
     when `epsilon` is given, or the `policy` passed, e.g. `UpperConfidenceBound` of
-    §2.7), tell the policy which action was selected (`Policy.record_action`), observe
-    the reward R, and move the estimate towards it,
+    §2.7, which counts its own selections), observe the reward R, and move the estimate towards it,
 
         Q(S, A) ← Q(S, A) + α · [R − Q(S, A)],
 
@@ -127,7 +126,6 @@ def simple_bandit(
 
         action = policy.select_action(state)
         step_result = environment.step(action)
-        policy.record_action(state, action)
 
         # NewEstimate ← OldEstimate + StepSize [Target − OldEstimate], with Target = R
         estimate = values.get_value((state, action))

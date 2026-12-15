@@ -60,6 +60,9 @@ def validate_probabilities(
     """
     Decorator that validates action probabilities sum to 1 after the decorated method executes.
 
+    States with no actions (an empty probability dict) are skipped: they have nothing to
+    sum and cannot be selected from.
+
     Args:
         tolerance: The tolerance for floating-point comparison (default: 1e-6)
 
@@ -78,6 +81,8 @@ def validate_probabilities(
             if self.action_probabilities_per_state is not None:
                 # Check if sum is approximately 1 for each state
                 for state, action_probs in self.action_probabilities_per_state.items():
+                    if not action_probs:
+                        continue
                     total_prob = sum(action_probs.values())
                     if abs(total_prob - 1.0) > tolerance:
                         raise ValueError(
@@ -121,8 +126,27 @@ class Policy(BaseModel, ABC, Generic[StateT, ActionT]):
 
         return self.action_probabilities_per_state[state].get(action, 0.0)
 
-    def select_action(self, state: StateT) -> ActionT:
-        """Select an action based on the policy's action probabilities for the given state."""
+    def select_action(self, state: StateT, *, record: bool = True) -> ActionT:
+        """Draw an action from the policy's action probabilities for the given state.
+
+        Policies whose probabilities depend on their own selections, such as
+        `UpperConfidenceBound`, count the drawn action here when `record` is True. The
+        base implementation, `Greedy` and `EpsilonGreedy` keep no such state and ignore
+        `record`.
+
+        Args:
+            state: The state in which to select an action.
+            record: Whether the selection counts as taken. When False, the action is drawn
+                without changing any state of the policy (for evaluation or look-ahead
+                draws). It makes no extra random draw either way.
+
+        Returns:
+            The selected action.
+
+        Raises:
+            ValueError: If the probabilities have not been initialised, the state is
+                unknown, or the state has no actions.
+        """
         if self.action_probabilities_per_state is None:
             raise ValueError("Action probabilities has not been initialized.")
 
@@ -148,27 +172,21 @@ class Policy(BaseModel, ABC, Generic[StateT, ActionT]):
 
         return self.action_probabilities_per_state[state]
 
-    def record_action(self, state: StateT, action: ActionT) -> None:
-        """Record that `action` was selected in `state`.
-
-        Algorithms call it after selecting an action; policies whose probabilities depend
-        on selection counts, such as `UpperConfidenceBound`, override it. The default
-        does nothing.
-
-        Args:
-            state: The state in which the action was selected.
-            action: The selected action.
-        """
-
     @abstractmethod
     @validate_probabilities()
     def update_probabilities(self, values: Values[StateT, ActionT]) -> None:
-        """Update probabilities for all states."""
+        """Update probabilities for all states.
+
+        States with no actions keep an empty probability dict.
+        """
         pass
 
     @abstractmethod
     def update_probabilities_for_state(
         self, state: StateT, values: Values[StateT, ActionT]
     ) -> None:
-        """Update probabilities for a single state only (incremental update)."""
+        """Update probabilities for a single state only (incremental update).
+
+        A state with no actions is skipped: its probability dict stays empty.
+        """
         pass
